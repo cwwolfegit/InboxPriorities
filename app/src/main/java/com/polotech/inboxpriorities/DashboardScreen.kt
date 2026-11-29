@@ -5,12 +5,17 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -139,10 +144,28 @@ fun DashboardScreen(
     val price by billingViewModel.productPrice.collectAsState()
     val activity = LocalContext.current as? Activity
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasContactsPermission by remember(context) {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_CONTACTS
+            ) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    fun refreshContactsPermission() {
+        hasContactsPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
     // Runtime Permission Launcher for reading contacts
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
+        hasContactsPermission = isGranted
         if (isGranted) {
             Log.d("Permissions", "READ_CONTACTS permission granted")
         } else {
@@ -150,14 +173,43 @@ fun DashboardScreen(
         }
     }
 
-    // Check and request READ_CONTACTS permission when the Dashboard loads
-    LaunchedEffect(Unit) {
-        if (ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.READ_CONTACTS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            permissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+    val requestContactsPermission: () -> Unit = {
+        val currentGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+        hasContactsPermission = currentGranted
+
+        if (!currentGranted) {
+            val shouldShowRationale = activity != null &&
+                    ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.READ_CONTACTS)
+            if (!shouldShowRationale && activity != null) {
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", context.packageName, null)
+                    )
+                    context.startActivity(intent)
+                } catch (e: Exception) {
+                    Log.e("Permissions", "Failed to open app settings for contacts permission", e)
+                    permissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                }
+            } else {
+                permissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+            }
+        }
+    }
+
+    // Re-check READ_CONTACTS permission when returning to the screen (e.g., from App Settings)
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshContactsPermission()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -277,6 +329,46 @@ fun DashboardScreen(
                                 imageVector = Icons.Default.Refresh,
                                 contentDescription = "Refresh Dashboard",
                                 tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- CONTACTS PERMISSION NOTICE (PRO + ACTIVE CONTACTS RULE) ---
+        if (isPro && contactPriority.uppercase() != "NONE" && !hasContactsPermission) {
+            item(key = "contacts_permission_notice") {
+                Surface(
+                    color = Color(0xFFFFF3E0),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Contacts Permission Required",
+                            color = Color(0xFFE65100),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Contacts priority is set to ${contactPriority.uppercase()}, but Contacts access is not granted.",
+                            color = Color(0xFF4E342E),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Button(
+                            onClick = requestContactsPermission,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "Grant Permission",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
