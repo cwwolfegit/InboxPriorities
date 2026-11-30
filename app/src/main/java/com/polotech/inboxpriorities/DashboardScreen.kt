@@ -519,19 +519,20 @@ fun DashboardScreen(
                             }
                         }
 
-                        val isContactsPermissionError = isPro &&
-                                contactPriority.uppercase() != "NONE" &&
-                                listOfNotNull(
-                                    authNotice?.title,
-                                    authNotice?.reason,
-                                    authNotice?.technicalDetail,
-                                    errorText
-                                ).any { text ->
-                                    text.contains("READ_CONTACTS", ignoreCase = true) ||
-                                            text.contains("ContactsProvider2", ignoreCase = true)
-                                }
+                        val hasRawContactsPermissionError = listOfNotNull(
+                            authNotice?.title,
+                            authNotice?.reason,
+                            authNotice?.technicalDetail,
+                            errorText
+                        ).any { text ->
+                            text.contains("READ_CONTACTS", ignoreCase = true) ||
+                                    text.contains("ContactsProvider2", ignoreCase = true)
+                        }
+                        val showContactsPermissionError = hasRawContactsPermissionError &&
+                                isPro &&
+                                !contactPriority.equals("NONE", ignoreCase = true)
 
-                        if (isContactsPermissionError) {
+                        if (showContactsPermissionError) {
                             Surface(
                                 color = Color(0xFFFFF3E0),
                                 shape = RoundedCornerShape(8.dp),
@@ -556,7 +557,7 @@ fun DashboardScreen(
                                     )
                                 }
                             }
-                        } else if (authNotice != null) {
+                        } else if (authNotice != null && !hasRawContactsPermissionError) {
                             var showDetails by remember(account.emailAddress, authNotice) { mutableStateOf(false) }
                             var sentToSupport by remember(account.emailAddress, authNotice) { mutableStateOf(false) }
 
@@ -655,7 +656,7 @@ fun DashboardScreen(
                                     }
                                 }
                             }
-                        } else if (errorText != null) {
+                        } else if (errorText != null && !hasRawContactsPermissionError) {
                             Surface(
                                 color = Color(0xFFFFCDD2),
                                 shape = RoundedCornerShape(8.dp),
