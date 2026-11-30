@@ -79,10 +79,18 @@ private fun sendDiagnosticReportToSupport(
     reportBody: String
 ) {
     val subject = "Support Needed: $subjectDetail"
+    val fullEmailBody = buildString {
+        appendLine("Please describe what happened above the line below (and attach any helpful screenshots).")
+        appendLine("Please do not alter the diagnostic report below.")
+        appendLine()
+        appendLine("--------------------------------------------------")
+        appendLine()
+        append(reportBody)
+    }
     val mailtoUri = Uri.parse(
         "mailto:${Uri.encode(SUPPORT_EMAIL)}" +
                 "?subject=${Uri.encode(subject)}" +
-                "&body=${Uri.encode(reportBody)}"
+                "&body=${Uri.encode(fullEmailBody)}"
     )
     val emailIntent = Intent(Intent.ACTION_SENDTO, mailtoUri)
     try {
@@ -155,10 +163,16 @@ fun DashboardScreen(
     }
 
     fun refreshContactsPermission() {
-        hasContactsPermission = ContextCompat.checkSelfPermission(
+        val previouslyGranted = hasContactsPermission
+        val nowGranted = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.READ_CONTACTS
         ) == PackageManager.PERMISSION_GRANTED
+        hasContactsPermission = nowGranted
+
+        if (!previouslyGranted && nowGranted) {
+            viewModel.loadAllDefinedAccounts(context, force = true)
+        }
     }
 
     // Runtime Permission Launcher for reading contacts
@@ -168,6 +182,7 @@ fun DashboardScreen(
         hasContactsPermission = isGranted
         if (isGranted) {
             Log.d("Permissions", "READ_CONTACTS permission granted")
+            viewModel.loadAllDefinedAccounts(context, force = true)
         } else {
             Log.w("Permissions", "READ_CONTACTS permission denied")
         }
@@ -228,6 +243,16 @@ fun DashboardScreen(
     LaunchedEffect(key1 = accounts) {
         if (accounts.isNotEmpty()) {
             viewModel.loadAllDefinedAccounts(context)
+        }
+    }
+
+    // Re-sync accounts when contactPriority changes after initial composition
+    var didInitContactPriority by remember { mutableStateOf(false) }
+    LaunchedEffect(contactPriority) {
+        if (!didInitContactPriority) {
+            didInitContactPriority = true
+        } else if (accounts.isNotEmpty()) {
+            viewModel.loadAllDefinedAccounts(context, force = true)
         }
     }
 
@@ -494,7 +519,44 @@ fun DashboardScreen(
                             }
                         }
 
-                        if (authNotice != null) {
+                        val isContactsPermissionError = isPro &&
+                                contactPriority.uppercase() != "NONE" &&
+                                listOfNotNull(
+                                    authNotice?.title,
+                                    authNotice?.reason,
+                                    authNotice?.technicalDetail,
+                                    errorText
+                                ).any { text ->
+                                    text.contains("READ_CONTACTS", ignoreCase = true) ||
+                                            text.contains("ContactsProvider2", ignoreCase = true)
+                                }
+
+                        if (isContactsPermissionError) {
+                            Surface(
+                                color = Color(0xFFFFF3E0),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "No Contacts Permission",
+                                        color = Color(0xFFE65100),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Grant Contacts permission above to prioritize emails from your contacts.",
+                                        color = Color(0xFF4E342E),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                        } else if (authNotice != null) {
                             var showDetails by remember(account.emailAddress, authNotice) { mutableStateOf(false) }
                             var sentToSupport by remember(account.emailAddress, authNotice) { mutableStateOf(false) }
 

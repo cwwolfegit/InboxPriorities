@@ -135,6 +135,10 @@ val faqList = listOf(
                 "• Outlook Contacts: If you use the Microsoft Outlook app, you can ensure your contacts are visible to the device by opening Outlook, going to your account settings, and turning Sync Contacts ON. Alternatively, you can add your Outlook account directly under your Android device's Settings > Passwords & accounts and ensure contact synchronization is enabled."
     ),
     FaqItem(
+        question = "Q: Why did \"Grant Permission\" open my phone's App info screen instead of a popup?",
+        answer = "A: For your privacy, Android stops showing the in-app permission popup if Contacts access was previously denied or turned off in your device settings. To enable it, tap Permissions > Contacts > Allow on that screen, then press Back to return to Inbox Priorities—your dashboard will refresh automatically."
+    ),
+    FaqItem(
         question = "Q: How do I change the order of my accounts on the dashboard?",
         answer = "A: You can easily reorder your accounts using the arrow controls located on the right side of each account card header. Simply tap the up arrow to move an account higher in the list, or the down arrow to move it lower."
     ),
