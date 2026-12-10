@@ -52,10 +52,37 @@ class MainViewModel(
     private val _contactPriority = MutableStateFlow(prefs.getString("contact_priority_level", "NONE") ?: "NONE")
     val contactPriority: StateFlow<String> = _contactPriority.asStateFlow()
 
+    private fun isContactsPermissionMessage(text: String?): Boolean {
+        if (text.isNullOrBlank()) return false
+        return text.contains("READ_CONTACTS", ignoreCase = true) ||
+                text.contains("ContactsProvider2", ignoreCase = true)
+    }
+
+    private fun clearStaleContactsPermissionErrors(
+        errorsFlow: MutableStateFlow<Map<String, String>>,
+        noticesFlow: MutableStateFlow<Map<String, AccountAuthNotice>>
+    ) {
+        errorsFlow.value = errorsFlow.value
+            .filter { (_, msg) -> !isContactsPermissionMessage(msg) }
+            .toMap()
+
+        noticesFlow.value = noticesFlow.value
+            .filter { (_, notice) ->
+                !isContactsPermissionMessage(notice.title) &&
+                        !isContactsPermissionMessage(notice.reason) &&
+                        !isContactsPermissionMessage(notice.howToFix) &&
+                        !isContactsPermissionMessage(notice.technicalDetail)
+            }
+            .toMap()
+    }
+
     fun updateContactPriority(priority: String) {
         android.util.Log.d("NBX_Debug_ContactPriority", "MainViewModel updating priority to: $priority")
         _contactPriority.value = priority
         prefs.edit().putString("contact_priority_level", priority).apply()
+        if (priority.equals("NONE", ignoreCase = true)) {
+            clearStaleContactsPermissionErrors(_accountErrors, _accountAuthNotices)
+        }
         android.util.Log.d("NBX_Debug_ContactPriority", "Saved to SharedPreferences: ${prefs.getString("contact_priority_level", "NOT_FOUND")}")
     }
 
@@ -443,6 +470,9 @@ class MainViewModel(
         }
         hasLoadedAccountsOnStartup = true
 
+        if (contactPriority.value.equals("NONE", ignoreCase = true)) {
+            clearStaleContactsPermissionErrors(_accountErrors, _accountAuthNotices)
+        }
         _isLoading.value = true
         viewModelScope.launch {
             try {
