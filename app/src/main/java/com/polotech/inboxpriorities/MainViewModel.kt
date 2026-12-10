@@ -1,4 +1,5 @@
 package com.polotech.inboxpriorities
+
 import android.app.Application
 import android.content.Context
 import android.util.Log
@@ -16,20 +17,24 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
+
 data class AccountAuthNotice(
     val title: String,
     val reason: String,
     val howToFix: String,
     val technicalDetail: String? = null
 )
+
 class MainViewModel(
     application: Application,
     private val repository: RulesRepository
 ) : AndroidViewModel(application) {
+
     // --- SharedPreferences & Token Caches ---
     private val prefs = application.getSharedPreferences("AuthPrefs", Context.MODE_PRIVATE)
 
-    // --- State Flows (Declared first so they initialize before the init block) ---
+// --- State Flows (Declared first so they initialize before the init block) ---
+
     // Global in-memory pro state initialized from persistent storage
     private val _isPro = MutableStateFlow(prefs.getBoolean("is_pro_unlocked", false))
     val isPro: StateFlow<Boolean> = _isPro.asStateFlow()
@@ -241,7 +246,8 @@ class MainViewModel(
         }
     }
 
-    // --- Priority Rules Functions ---
+// --- Priority Rules Functions ---
+
     fun toggleRule(ruleToToggle: PriorityRule, isEnabled: Boolean) {
         viewModelScope.launch {
             val updatedList = rules.value.map { rule ->
@@ -311,7 +317,8 @@ class MainViewModel(
         }
     }
 
-    // --- Account Management Functions ---
+// --- Account Management Functions ---
+
     fun clearAccountError() {
         _accountError.value = null
     }
@@ -400,7 +407,8 @@ class MainViewModel(
         }
     }
 
-    // --- Email Sync Functions ---
+// --- Email Sync Functions ---
+
     fun loadAllDefinedAccounts(context: Context, force: Boolean = false) {
 
         if (USE_MOCK_SCREENSHOT_DATA) {
@@ -594,16 +602,18 @@ class MainViewModel(
                                     sortedEmails = emptyList()
                                 )
                             } else {
-                                // Load device contacts into cache so Contacts setting can match successfully
-                                try {
-                                    ContactCache.loadDeviceContacts(context, account.emailAddress)
-                                } catch (ce: Exception) {
-                                    DiagnosticLogger.record(
-                                        account = account.emailAddress,
-                                        operation = "loadDeviceContacts",
-                                        errorType = ce.javaClass.simpleName,
-                                        message = ce.localizedMessage ?: "Failed to load device contacts"
-                                    )
+                                // Only load device contacts when contact priority is enabled
+                                if (!contactPriority.value.equals("NONE", ignoreCase = true)) {
+                                    try {
+                                        ContactCache.loadDeviceContacts(context, account.emailAddress)
+                                    } catch (ce: Exception) {
+                                        DiagnosticLogger.record(
+                                            account = account.emailAddress,
+                                            operation = "loadDeviceContacts",
+                                            errorType = ce.javaClass.simpleName,
+                                            message = ce.localizedMessage ?: "Failed to load device contacts"
+                                        )
+                                    }
                                 }
 
                                 val applicableRules = rules.value.filter { rule ->
@@ -792,7 +802,6 @@ class MainViewModel(
             }
         }
     }
-
 
 
 }
