@@ -1,5 +1,4 @@
 package com.polotech.inboxpriorities
-
 import android.app.Application
 import android.content.Context
 import android.util.Log
@@ -17,24 +16,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
-
 data class AccountAuthNotice(
     val title: String,
     val reason: String,
     val howToFix: String,
     val technicalDetail: String? = null
 )
-
 class MainViewModel(
     application: Application,
     private val repository: RulesRepository
 ) : AndroidViewModel(application) {
-
     // --- SharedPreferences & Token Caches ---
     private val prefs = application.getSharedPreferences("AuthPrefs", Context.MODE_PRIVATE)
 
-// --- State Flows (Declared first so they initialize before the init block) ---
-
+    // --- State Flows (Declared first so they initialize before the init block) ---
     // Global in-memory pro state initialized from persistent storage
     private val _isPro = MutableStateFlow(prefs.getBoolean("is_pro_unlocked", false))
     val isPro: StateFlow<Boolean> = _isPro.asStateFlow()
@@ -83,6 +78,12 @@ class MainViewModel(
         if (priority.equals("NONE", ignoreCase = true)) {
             clearStaleContactsPermissionErrors(_accountErrors, _accountAuthNotices)
         }
+        DiagnosticLogger.record(
+            account = "ALL",
+            operation = "updateContactPriority",
+            errorType = "INFO",
+            message = "contactPriority set to $priority (isPro=${_isPro.value})"
+        )
         android.util.Log.d("NBX_Debug_ContactPriority", "Saved to SharedPreferences: ${prefs.getString("contact_priority_level", "NOT_FOUND")}")
     }
 
@@ -240,8 +241,7 @@ class MainViewModel(
         }
     }
 
-// --- Priority Rules Functions ---
-
+    // --- Priority Rules Functions ---
     fun toggleRule(ruleToToggle: PriorityRule, isEnabled: Boolean) {
         viewModelScope.launch {
             val updatedList = rules.value.map { rule ->
@@ -311,8 +311,7 @@ class MainViewModel(
         }
     }
 
-// --- Account Management Functions ---
-
+    // --- Account Management Functions ---
     fun clearAccountError() {
         _accountError.value = null
     }
@@ -401,8 +400,7 @@ class MainViewModel(
         }
     }
 
-// --- Email Sync Functions ---
-
+    // --- Email Sync Functions ---
     fun loadAllDefinedAccounts(context: Context, force: Boolean = false) {
 
         if (USE_MOCK_SCREENSHOT_DATA) {
@@ -517,6 +515,12 @@ class MainViewModel(
                             )
 
                             if (token.isNullOrBlank()) {
+                                DiagnosticLogger.record(
+                                    account = account.emailAddress,
+                                    operation = "loadAllDefinedAccounts",
+                                    errorType = "AUTH_MISSING_TOKEN",
+                                    message = "No token found for ${account.provider}"
+                                )
                                 val notice = if (account.provider == AccountProvider.OUTLOOK) {
                                     AccountAuthNotice(
                                         title = "Not Signed In",
@@ -565,6 +569,12 @@ class MainViewModel(
                                 "Debug_MainViewModel",
                                 "API Result for ${account.emailAddress} -> Count:${unreadResult.first}, Plus: ${unreadResult.second}, Today:$unreadToday"
                             )
+                            DiagnosticLogger.record(
+                                account = account.emailAddress,
+                                operation = "getUnreadCounts",
+                                errorType = if (unreadResult.first == -1 || unreadToday == -1) "INVALID_COUNT" else "INFO",
+                                message = "total=${unreadResult.first} (plus=${unreadResult.second}), today=$unreadToday, contactPriority=${contactPriority.value}"
+                            )
 
                             val recentEmails = emailRepo.fetchEmails(account.id)
                             android.util.Log.d("Debug_MainViewModel", "Fetched ${recentEmails.size} recent emails for${account.emailAddress}")
@@ -585,7 +595,16 @@ class MainViewModel(
                                 )
                             } else {
                                 // Load device contacts into cache so Contacts setting can match successfully
-                                ContactCache.loadDeviceContacts(context, account.emailAddress)
+                                try {
+                                    ContactCache.loadDeviceContacts(context, account.emailAddress)
+                                } catch (ce: Exception) {
+                                    DiagnosticLogger.record(
+                                        account = account.emailAddress,
+                                        operation = "loadDeviceContacts",
+                                        errorType = ce.javaClass.simpleName,
+                                        message = ce.localizedMessage ?: "Failed to load device contacts"
+                                    )
+                                }
 
                                 val applicableRules = rules.value.filter { rule ->
                                     android.util.Log.d("Debug_MainViewModel", "Rule '${rule.name}' targetAccountId: ${rule.targetAccountId}, current account.id:${account.id}")
@@ -652,6 +671,12 @@ class MainViewModel(
                             }
                         } catch (e: Exception) {
                             val notice = buildAuthNoticeFromException(account, e)
+                            DiagnosticLogger.record(
+                                account = account.emailAddress,
+                                operation = "loadAllDefinedAccounts",
+                                errorType = e.javaClass.simpleName,
+                                message = e.localizedMessage ?: e.toString()
+                            )
                             val isSimpleSignIn = (e is AuthExpiredException && e !is AccountAuthException)
                             android.util.Log.w(
                                 "Debug_MainViewModel",
@@ -767,6 +792,7 @@ class MainViewModel(
             }
         }
     }
+
 
 
 }

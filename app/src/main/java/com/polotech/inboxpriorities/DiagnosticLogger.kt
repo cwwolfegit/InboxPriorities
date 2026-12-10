@@ -126,16 +126,14 @@ object DiagnosticLogger {
 
     @Synchronized
     fun buildHelpSupportEmailBody(context: Context): String {
+        val appVersion = getAppVersionLabel(context)
         val sb = StringBuilder()
-        sb.appendLine("Please describe your question or issue and include all helpful screenshots.")
+        sb.appendLine("Please describe your question or issue above the line below and attach any helpful screenshots.")
+        sb.appendLine("Do not alter or delete the diagnostic log below.")
         sb.appendLine()
-        sb.appendLine("=== System & App Info (Do not remove or alter.) ===")
+        sb.appendLine("--------------------------------------------------")
         sb.appendLine()
-        sb.appendLine(buildEnvironmentHeader(context))
-        if (events.isNotEmpty()) {
-            val latest = events.last()
-            sb.appendLine("Last Recorded Event: [${latest.timestamp}] ${latest.operation} | ${latest.errorType}")
-        }
+        sb.append(buildReport(appVersion = appVersion, context = context))
         return sb.toString()
     }
 }

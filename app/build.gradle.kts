@@ -17,8 +17,8 @@ android {
         applicationId = "com.polotech.inboxpriorities"
         minSdk = 26
         targetSdk = 36
-        versionCode = 37
-        versionName = "1.0.37"
+        versionCode = 38
+        versionName = "1.0.38"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
