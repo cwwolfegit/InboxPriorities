@@ -5,8 +5,14 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import javax.net.ssl.SSLException
+import kotlinx.coroutines.CancellationException
 
 data class DiagnosticEvent(
     val timestamp: String,
@@ -20,6 +26,33 @@ object DiagnosticLogger {
     private const val MAX_EVENTS = 30
     private val events = ArrayDeque<DiagnosticEvent>()
     private val timeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+
+    // Maps runtime exception types to readable names so R8-minified class names
+    // (such as "mg") are still identifiable in diagnostic reports.
+    fun formatErrorType(throwable: Throwable): String {
+        return when (throwable) {
+            is CancellationException -> "CancellationException"
+            is UnknownHostException -> "UnknownHostException"
+            is SocketTimeoutException -> "SocketTimeoutException"
+            is ConnectException -> "ConnectException"
+            is SSLException -> "SSLException"
+            is IOException -> "IOException"
+            else -> {
+                val rawName = throwable.javaClass.simpleName
+                val mapped = minifiedNameMap[rawName]
+                when {
+                    mapped != null -> mapped
+                    rawName.isBlank() -> "AnonymousException"
+                    else -> rawName
+                }
+            }
+        }
+    }
+
+    // Add known R8-minified names -> readable class names here as you spot them in logs.
+    private val minifiedNameMap: Map<String, String> = mapOf(
+        // "mg" to "AuthExpiredException"
+    )
 
     @Synchronized
     fun record(
@@ -39,6 +72,21 @@ object DiagnosticLogger {
                 errorType = errorType,
                 message = message
             )
+        )
+    }
+
+    // Optional overload so callers with a Throwable can pass it directly
+    fun record(
+        account: String,
+        operation: String,
+        throwable: Throwable,
+        message: String
+    ) {
+        record(
+            account = account,
+            operation = operation,
+            errorType = formatErrorType(throwable),
+            message = message
         )
     }
 

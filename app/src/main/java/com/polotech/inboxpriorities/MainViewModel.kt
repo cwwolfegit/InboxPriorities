@@ -610,7 +610,7 @@ class MainViewModel(
                                         DiagnosticLogger.record(
                                             account = account.emailAddress,
                                             operation = "loadDeviceContacts",
-                                            errorType = ce.javaClass.simpleName,
+                                            errorType = DiagnosticLogger.formatErrorType(ce),
                                             message = ce.localizedMessage ?: "Failed to load device contacts"
                                         )
                                     }
@@ -684,7 +684,7 @@ class MainViewModel(
                             DiagnosticLogger.record(
                                 account = account.emailAddress,
                                 operation = "loadAllDefinedAccounts",
-                                errorType = e.javaClass.simpleName,
+                                errorType = DiagnosticLogger.formatErrorType(e),
                                 message = e.localizedMessage ?: e.toString()
                             )
                             val isSimpleSignIn = (e is AuthExpiredException && e !is AccountAuthException)
