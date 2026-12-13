@@ -39,16 +39,15 @@ object DiagnosticLogger {
             is IOException -> "IOException"
             else -> {
                 val rawName = throwable.javaClass.simpleName
-                val mapped = minifiedNameMap[rawName]
+                val cause = throwable.cause
                 when {
-                    mapped != null -> mapped
                     rawName.isBlank() -> "AnonymousException"
+                    rawName.length <= 2 && cause != null -> formatErrorType(cause)
                     else -> rawName
                 }
             }
         }
     }
-
     // Add known R8-minified names -> readable class names here as you spot them in logs.
     private val minifiedNameMap: Map<String, String> = mapOf(
         // "mg" to "AuthExpiredException"
