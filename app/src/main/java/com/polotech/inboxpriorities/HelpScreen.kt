@@ -318,11 +318,30 @@ fun HelpScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text(text = "Contact Us", style = MaterialTheme.typography.titleMedium)
-                            Text(text = "Send feedback or report an issue", style = MaterialTheme.typography.bodySmall)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
+                            Text(
+                                text = "Contact Us",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Send feedback or report an issue",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Diagnostic logs (device info, app version, and recent sync activity) are automatically included in your email to help resolve issues faster.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                            )
                         }
-                        Icon(imageVector = Icons.Default.Email, contentDescription = "Email Support")
+                        Icon(
+                            imageVector = Icons.Default.Email,
+                            contentDescription = "Email Support"
+                        )
                     }
                 }
             }
