@@ -166,6 +166,7 @@ class GmailServiceRepository(
             Log.d(TAG, "Successfully fetched ${contactEmails.size} contact emails.")
         } catch (e: Exception) {
             Log.e(TAG, "Exception in fetchContacts for $emailAddress: ${e.message}", e)
+            captureTechnicalDetail("fetchContacts", e)
         }
 
         return@withContext contactEmails
@@ -189,28 +190,53 @@ class GmailServiceRepository(
 
             Log.d(TAG, "Fetched message list size: ${messages.size}")
 
+            var skippedMessages = 0
             for (messageItem in messages) {
-                val fullMessage = service.users().messages()
-                    .get("me", messageItem.id)
-                    .setFormat("metadata")
-                    .setMetadataHeaders(listOf("From", "Subject", "Date"))
-                    .execute()
+                try {
+                    val fullMessage = service.users().messages()
+                        .get("me", messageItem.id)
+                        .setFormat("metadata")
+                        .setMetadataHeaders(listOf("From", "Subject", "Date"))
+                        .execute()
 
-                val headers = fullMessage.payload?.headers ?: emptyList()
-                val sender = headers.firstOrNull { it.name.equals("From", ignoreCase = true) }?.value ?: "Unknown Sender"
-                val subject = headers.firstOrNull { it.name.equals("Subject", ignoreCase = true) }?.value ?: "No Subject"
-                val snippet = fullMessage.snippet ?: ""
-                val internalDate = fullMessage.internalDate ?: 0L
+                    val msgId = fullMessage.id
+                    if (msgId.isNullOrBlank()) {
+                        skippedMessages++
+                        Log.w(TAG, "Skipping Gmail message with blank id in $emailAddress")
+                        continue
+                    }
 
-                emailList.add(
-                    Email(
-                        id = fullMessage.id,
-                        sender = sender,
-                        subject = subject,
-                        body = snippet,
-                        recipientAccount = emailAddress,
-                        timestamp = internalDate
+                    val headers = fullMessage.payload?.headers ?: emptyList()
+                    val sender = headers.firstOrNull { it.name.equals("From", ignoreCase = true) }?.value ?: "Unknown Sender"
+                    val subject = headers.firstOrNull { it.name.equals("Subject", ignoreCase = true) }?.value ?: "No Subject"
+                    val snippet = fullMessage.snippet ?: ""
+                    val internalDate = fullMessage.internalDate ?: 0L
+
+                    emailList.add(
+                        Email(
+                            id = msgId,
+                            sender = sender,
+                            subject = subject,
+                            body = snippet,
+                            recipientAccount = emailAddress,
+                            timestamp = internalDate
+                        )
                     )
+                } catch (e: GoogleJsonResponseException) {
+                    if (e.statusCode == 401 || e.statusCode == 403) throw e
+                    skippedMessages++
+                    Log.w(TAG, "Failed to fetch individual message ${messageItem.id} for $emailAddress: ${e.message}", e)
+                } catch (e: Exception) {
+                    skippedMessages++
+                    Log.w(TAG, "Failed to parse individual message ${messageItem.id} for $emailAddress: ${e.message}", e)
+                }
+            }
+            if (skippedMessages > 0) {
+                DiagnosticLogger.record(
+                    account = emailAddress,
+                    operation = "fetchRecentEmails_partial",
+                    errorType = "PartialMessageFailure",
+                    message = "Skipped $skippedMessages of ${messages.size} messages (parsed ${emailList.size})"
                 )
             }
             Log.d(TAG, "Successfully parsed ${emailList.size} emails.")

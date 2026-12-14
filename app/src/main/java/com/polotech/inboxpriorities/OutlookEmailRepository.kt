@@ -119,9 +119,16 @@ class OutlookEmailRepository(
                 val valueArray =
                     jsonObject.getAsJsonArray("value") ?: return@withContext emptyList()
 
+                var skippedOrFallbackCount = 0
                 for (item in valueArray) {
                     val messageObj = item.asJsonObject
-                    val id = messageObj.get("id")?.asString ?: ""
+                    val id = messageObj.get("id")?.asString.orEmpty()
+                    if (id.isBlank()) {
+                        skippedOrFallbackCount++
+                        Log.w(TAG, "Outlook message missing id for $emailAddress; skipping")
+                        continue
+                    }
+
                     val subject = messageObj.get("subject")?.asString ?: "No Subject"
                     val bodyPreview = messageObj.get("bodyPreview")?.asString ?: ""
 
@@ -139,7 +146,8 @@ class OutlookEmailRepository(
                     }
 
                     val receivedDateTime = messageObj.get("receivedDateTime")?.asString
-                    val timestamp = parseIsoTimestamp(receivedDateTime)
+                    val (timestamp, timestampFallback) = parseIsoTimestampWithStatus(receivedDateTime)
+                    if (timestampFallback) skippedOrFallbackCount++
 
                     emailList.add(
                         Email(
@@ -150,6 +158,14 @@ class OutlookEmailRepository(
                             recipientAccount = emailAddress,
                             timestamp = timestamp
                         )
+                    )
+                }
+                if (skippedOrFallbackCount > 0) {
+                    DiagnosticLogger.record(
+                        account = emailAddress,
+                        operation = "fetchEmails_partial",
+                        errorType = "PartialPayloadIssue",
+                        message = "Handled $skippedOrFallbackCount item issue(s) out of ${valueArray.size()} Graph messages (parsed ${emailList.size})"
                     )
                 }
                 Log.d(TAG, "Successfully parsed ${emailList.size} Outlook emails for$emailAddress.")
@@ -205,8 +221,17 @@ class OutlookEmailRepository(
 
                 val gson = GsonBuilder().create()
                 val jsonObject = gson.fromJson(bodyString, JsonObject::class.java)
-                val totalCount =
-                    if (jsonObject.has("@odata.count")) jsonObject.get("@odata.count").asInt else 0
+                val hasOdataCount =
+                    jsonObject.has("@odata.count") && !jsonObject.get("@odata.count").isJsonNull
+                if (!hasOdataCount) {
+                    DiagnosticLogger.record(
+                        account = emailAddress,
+                        operation = "getUnreadInboxCount",
+                        errorType = "MissingOdataCount",
+                        message = "Graph response missing @odata.count; defaulting to 0"
+                    )
+                }
+                val totalCount = if (hasOdataCount) jsonObject.get("@odata.count").asInt else 0
 
                 // Only show '+' if it exceeds a large threshold (e.g., 200, matching Gmail behavior)
                 val hasMore = totalCount > 200
@@ -273,7 +298,17 @@ class OutlookEmailRepository(
 
                 val gson = GsonBuilder().create()
                 val jsonObject = gson.fromJson(bodyString, JsonObject::class.java)
-                if (jsonObject.has("@odata.count")) jsonObject.get("@odata.count").asInt else 0
+                val hasOdataCount =
+                    jsonObject.has("@odata.count") && !jsonObject.get("@odata.count").isJsonNull
+                if (!hasOdataCount) {
+                    DiagnosticLogger.record(
+                        account = emailAddress,
+                        operation = "getUnreadTodayCount",
+                        errorType = "MissingOdataCount",
+                        message = "Graph response missing @odata.count; defaulting to 0"
+                    )
+                }
+                if (hasOdataCount) jsonObject.get("@odata.count").asInt else 0
             }
         } catch (e: AuthExpiredException) {
             throw e
@@ -292,12 +327,15 @@ class OutlookEmailRepository(
         }
     }
 
-    private fun parseIsoTimestamp(isoStr: String?): Long {
-        if (isoStr.isNullOrEmpty()) return 0L
+    private fun parseIsoTimestampWithStatus(isoStr: String?): Pair<Long, Boolean> {
+        if (isoStr.isNullOrBlank()) {
+            return Pair(0L, true)
+        }
         return try {
-            Instant.parse(isoStr).toEpochMilli()
+            Pair(Instant.parse(isoStr).toEpochMilli(), false)
         } catch (e: Exception) {
-            System.currentTimeMillis()
+            Log.w(TAG, "Failed to parse receivedDateTime '$isoStr' for $emailAddress", e)
+            Pair(System.currentTimeMillis(), true)
         }
     }
 }

@@ -25,6 +25,17 @@ object PriorityEvaluator {
         for (rule in rules) {
             if (!rule.isEnabled) continue
 
+            if (rule.matchPattern.isBlank()) {
+                Log.w(TAG, "Skipping rule '${rule.name}' because matchPattern is blank")
+                DiagnosticLogger.record(
+                    account = "rule_engine",
+                    operation = "evaluatePriority",
+                    errorType = "BlankMatchPattern",
+                    message = "Rule '${rule.name}' (${rule.ruleType}) is enabled with a blank matchPattern"
+                )
+                continue
+            }
+
             if (ruleMatches(rule, sender, subject)) {
                 Log.d(TAG, "Matched standard rule: '${rule.name}' with priority: ${rule.priorityLevel}")
                 return Pair(rule.priorityLevel, rule.name)
@@ -35,10 +46,20 @@ object PriorityEvaluator {
         val parsedContactPriority = parsePriorityLevel(contactPriority)
         if (isPro && parsedContactPriority != PriorityLevel.NONE) {
             val cleanEmail = extractEmail(sender)
-            val isMatchedContact = isContact(cleanEmail)
-            Log.d(TAG, "Evaluating contact priority setting ($parsedContactPriority) for sender raw: '$sender' -> cleaned: '$cleanEmail'. Is contact match? $isMatchedContact")
-            if (isMatchedContact) {
-                return Pair(parsedContactPriority, "Contacts Setting")
+            if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+                Log.w(TAG, "Could not extract a valid email address from sender '$sender' during contact priority check")
+                DiagnosticLogger.record(
+                    account = "rule_engine",
+                    operation = "evaluatePriority_contact",
+                    errorType = "UnparseableSenderEmail",
+                    message = "Could not extract valid email from sender '$sender'"
+                )
+            } else {
+                val isMatchedContact = isContact(cleanEmail)
+                Log.d(TAG, "Evaluating contact priority setting ($parsedContactPriority) for sender raw: '$sender' -> cleaned: '$cleanEmail'. Is contact match? $isMatchedContact")
+                if (isMatchedContact) {
+                    return Pair(parsedContactPriority, "Contacts Setting")
+                }
             }
         } else if (!isPro && contactPriority.uppercase() != "NONE") {
             Log.d(TAG, "Contact priority setting exists, but user is not marked as Pro tier (isPro = false).")
@@ -50,16 +71,34 @@ object PriorityEvaluator {
     }
 
     private fun ruleMatches(rule: PriorityRule, sender: String, subject: String): Boolean {
-        return when (rule.ruleType) {
-            RuleType.SENDER_CONTAINS -> sender.contains(rule.matchPattern, ignoreCase = true)
-            RuleType.SUBJECT_CONTAINS -> subject.contains(rule.matchPattern, ignoreCase = true)
+        return try {
+            when (rule.ruleType) {
+                RuleType.SENDER_CONTAINS -> sender.contains(rule.matchPattern, ignoreCase = true)
+                RuleType.SUBJECT_CONTAINS -> subject.contains(rule.matchPattern, ignoreCase = true)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error evaluating rule '${rule.name}': ${e.message}", e)
+            DiagnosticLogger.record(
+                account = "rule_engine",
+                operation = "ruleMatches",
+                errorType = e::class.java.simpleName.ifBlank { "RuleEvaluationException" },
+                message = "Rule '${rule.name}' failed: ${e.message ?: "Unknown error"}"
+            )
+            false
         }
     }
 
     private fun parsePriorityLevel(priorityStr: String): PriorityLevel {
         return try {
-            PriorityLevel.valueOf(priorityStr.uppercase())
+            PriorityLevel.valueOf(priorityStr.trim().uppercase())
         } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "Invalid contactPriority value '$priorityStr'; defaulting to NONE")
+            DiagnosticLogger.record(
+                account = "rule_engine",
+                operation = "parsePriorityLevel",
+                errorType = "InvalidPriorityLevel",
+                message = "Unrecognized priority string '$priorityStr'"
+            )
             PriorityLevel.NONE
         }
     }
