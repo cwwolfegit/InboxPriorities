@@ -32,6 +32,7 @@ class MainViewModel(
 
     // --- SharedPreferences & Token Caches ---
     private val prefs = application.getSharedPreferences("AuthPrefs", Context.MODE_PRIVATE)
+    private val googleAuthHelper = GoogleAuthHelper(application)
 
 // --- State Flows (Declared first so they initialize before the init block) ---
 
@@ -246,6 +247,136 @@ class MainViewModel(
         }
     }
 
+    private fun cacheOutlookToken(context: Context, email: String, accessToken: String) {
+        if (email.isNotBlank() && accessToken.isNotBlank()) {
+            activeOutlookTokens[email] = accessToken
+            context.getSharedPreferences("AuthPrefs", Context.MODE_PRIVATE)
+                .edit()
+                .putString("microsoft_access_token", accessToken)
+                .apply()
+        }
+    }
+
+    private fun getCachedToken(context: Context, account: EmailAccount): String? {
+        return when (account.provider) {
+            AccountProvider.OUTLOOK -> {
+                context.getSharedPreferences("AuthPrefs", Context.MODE_PRIVATE)
+                    .getString("microsoft_access_token", null)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: activeOutlookTokens[account.emailAddress]?.takeIf { it.isNotBlank() }
+            }
+            else -> activeGoogleTokens[account.emailAddress]?.takeIf { it.isNotBlank() }
+        }
+    }
+
+    private suspend fun refreshTokenSilently(context: Context, account: EmailAccount): String? {
+        return when (account.provider) {
+            AccountProvider.OUTLOOK -> {
+                val refreshed = MicrosoftAuthHelper.refreshTokenSilently(context)
+                if (!refreshed.isNullOrBlank()) {
+                    cacheOutlookToken(context, account.emailAddress, refreshed)
+                    refreshed
+                } else {
+                    null
+                }
+            }
+            else -> {
+                val refreshed = googleAuthHelper.refreshTokenSilently(account.emailAddress)
+                if (!refreshed.isNullOrBlank()) {
+                    cacheGoogleToken(account.emailAddress, refreshed)
+                    refreshed
+                } else {
+                    null
+                }
+            }
+        }
+    }
+
+    private fun buildEmailRepository(context: Context, account: EmailAccount, token: String): EmailRepository {
+        return when (account.provider) {
+            AccountProvider.OUTLOOK -> OutlookEmailRepository(
+                emailAddress = account.emailAddress,
+                tokenProvider = { token }
+            )
+            else -> GmailServiceRepository(
+                context = context,
+                emailAddress = account.emailAddress,
+                tokenProvider = { token }
+            )
+        }
+    }
+
+    private data class AccountSyncPayload(
+        val unreadResult: Pair<Int, Boolean>,
+        val unreadToday: Int,
+        val recentEmails: List<Email>
+    )
+
+    private suspend fun fetchAccountDataWithToken(
+        context: Context,
+        account: EmailAccount,
+        token: String
+    ): AccountSyncPayload {
+        val emailRepo = buildEmailRepository(context, account, token)
+        android.util.Log.d("Debug_MainViewModel", "Fetching unread counts for ${account.emailAddress}...")
+        val unreadResult = emailRepo.getUnreadInboxCount()
+        val unreadToday = emailRepo.getUnreadTodayCount()
+
+        android.util.Log.d(
+            "Debug_MainViewModel",
+            "API Result for ${account.emailAddress} -> Count:${unreadResult.first}, Plus: ${unreadResult.second}, Today:$unreadToday"
+        )
+        DiagnosticLogger.record(
+            account = account.emailAddress,
+            operation = "getUnreadCounts",
+            errorType = if (unreadResult.first == -1 || unreadToday == -1) "INVALID_COUNT" else "INFO",
+            message = "total=${unreadResult.first} (plus=${unreadResult.second}), today=$unreadToday, contactPriority=${contactPriority.value}"
+        )
+
+        val recentEmails = emailRepo.fetchEmails(account.id)
+        android.util.Log.d("Debug_MainViewModel", "Fetched ${recentEmails.size} recent emails for${account.emailAddress}")
+        return AccountSyncPayload(
+            unreadResult = unreadResult,
+            unreadToday = unreadToday,
+            recentEmails = recentEmails
+        )
+    }
+
+    private suspend fun syncAccountWithSilentRefresh(
+        context: Context,
+        account: EmailAccount
+    ): AccountSyncPayload {
+        var token = getCachedToken(context, account)
+        android.util.Log.d(
+            "Debug_MainViewModel",
+            "Initial token lookup for '${account.emailAddress}' (${account.provider}): found =${!token.isNullOrBlank()}"
+        )
+
+        if (token.isNullOrBlank()) {
+            android.util.Log.d("Debug_MainViewModel", "No cached token for ${account.emailAddress}; attempting silent refresh...")
+            token = refreshTokenSilently(context, account)
+            if (token.isNullOrBlank()) {
+                DiagnosticLogger.record(
+                    account = account.emailAddress,
+                    operation = "loadAllDefinedAccounts",
+                    errorType = "AUTH_MISSING_TOKEN",
+                    message = "No token found and silent refresh unavailable for ${account.provider}"
+                )
+                throw AuthExpiredException("No active sign-in token available for ${account.emailAddress}.")
+            }
+        }
+
+        return try {
+            fetchAccountDataWithToken(context, account, token)
+        } catch (e: AuthExpiredException) {
+            if (e is AccountAuthException) throw e
+            android.util.Log.d("Debug_MainViewModel", "Token expired for ${account.emailAddress}; attempting silent refresh & retry...")
+            val refreshedToken = refreshTokenSilently(context, account)
+                ?: throw e
+            fetchAccountDataWithToken(context, account, refreshedToken)
+        }
+    }
+
 // --- Priority Rules Functions ---
 
     fun toggleRule(ruleToToggle: PriorityRule, isEnabled: Boolean) {
@@ -355,7 +486,11 @@ class MainViewModel(
     }
 
     fun retryAccountAuth(email: String, newToken: String, context: Context) {
-        cacheGoogleToken(email, newToken)
+        if (email.endsWith("@outlook.com", ignoreCase = true)) {
+            cacheOutlookToken(context, email, newToken)
+        } else {
+            cacheGoogleToken(email, newToken)
+        }
         loadAllDefinedAccounts(context, force = true)
     }
 
@@ -512,80 +647,11 @@ class MainViewModel(
                                 "Debug_MainViewModel",
                                 "Checking account: ${account.emailAddress} (ID: ${account.id}, Provider:${account.provider})"
                             )
-                            val token = when (account.provider) {
-                                AccountProvider.OUTLOOK -> prefs.getString("microsoft_access_token", null)
-                                else -> activeGoogleTokens[account.emailAddress]
-                            }
 
-                            android.util.Log.d(
-                                "Debug_MainViewModel",
-                                "Token lookup for '${account.emailAddress}' (${account.provider}): found =${!token.isNullOrBlank()}"
-                            )
-
-                            if (token.isNullOrBlank()) {
-                                DiagnosticLogger.record(
-                                    account = account.emailAddress,
-                                    operation = "loadAllDefinedAccounts",
-                                    errorType = "AUTH_MISSING_TOKEN",
-                                    message = "No token found for ${account.provider}"
-                                )
-                                val notice = if (account.provider == AccountProvider.OUTLOOK) {
-                                    AccountAuthNotice(
-                                        title = "Not Signed In",
-                                        reason = "No saved Microsoft sign-in token was found for ${account.emailAddress}.",
-                                        howToFix = "Sign in to ${account.emailAddress} to load Outlook counts."
-                                    )
-                                } else {
-                                    AccountAuthNotice(
-                                        title = "Not Signed In",
-                                        reason = "No active Google OAuth token is available for ${account.emailAddress}.",
-                                        howToFix = "Sign in with ${account.emailAddress} and grant Gmail read permission."
-                                    )
-                                }
-                                android.util.Log.w("Debug_MainViewModel", "Missing token for ${account.emailAddress}:${notice.reason}")
-                                return@async AccountFetchResult(
-                                    emailAddress = account.emailAddress,
-                                    error = notice.title,
-                                    authNotice = notice,
-                                    formattedCount = null,
-                                    unreadTodayStr = null,
-                                    totalPriorityStr = null,
-                                    todayPriorityStr = null,
-                                    sortedEmails = emptyList()
-                                )
-                            }
-
-                            val emailRepo: EmailRepository = when (account.provider) {
-                                AccountProvider.OUTLOOK -> OutlookEmailRepository(
-                                    emailAddress = account.emailAddress,
-                                    tokenProvider = {
-                                        prefs.getString("microsoft_access_token", null)
-                                    }
-                                )
-                                else -> GmailServiceRepository(
-                                    context = context,
-                                    emailAddress = account.emailAddress,
-                                    tokenProvider = { token }
-                                )
-                            }
-
-                            android.util.Log.d("Debug_MainViewModel", "Fetching unread counts for ${account.emailAddress}...")
-                            val unreadResult = emailRepo.getUnreadInboxCount()
-                            val unreadToday = emailRepo.getUnreadTodayCount()
-
-                            android.util.Log.d(
-                                "Debug_MainViewModel",
-                                "API Result for ${account.emailAddress} -> Count:${unreadResult.first}, Plus: ${unreadResult.second}, Today:$unreadToday"
-                            )
-                            DiagnosticLogger.record(
-                                account = account.emailAddress,
-                                operation = "getUnreadCounts",
-                                errorType = if (unreadResult.first == -1 || unreadToday == -1) "INVALID_COUNT" else "INFO",
-                                message = "total=${unreadResult.first} (plus=${unreadResult.second}), today=$unreadToday, contactPriority=${contactPriority.value}"
-                            )
-
-                            val recentEmails = emailRepo.fetchEmails(account.id)
-                            android.util.Log.d("Debug_MainViewModel", "Fetched ${recentEmails.size} recent emails for${account.emailAddress}")
+                            val syncPayload = syncAccountWithSilentRefresh(context, account)
+                            val unreadResult = syncPayload.unreadResult
+                            val unreadToday = syncPayload.unreadToday
+                            val recentEmails = syncPayload.recentEmails
 
                             if (unreadResult.first == -1 || unreadToday == -1) {
                                 val providerLabel = if (account.provider == AccountProvider.OUTLOOK) "Outlook" else "Gmail"
@@ -802,6 +868,4 @@ class MainViewModel(
             }
         }
     }
-
-
 }

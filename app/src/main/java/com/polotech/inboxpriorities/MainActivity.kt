@@ -194,6 +194,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleOAuthRedirect(intent)
     }
+
     private fun handleOAuthRedirect(intent: Intent) {
         val uri = intent.data
         if (uri != null && uri.scheme == "msauth" && uri.host == "com.polotech.inboxpriorities") {
@@ -243,10 +244,20 @@ class MainActivity : ComponentActivity() {
                             val responseString = response.body?.string()
                             val jsonObject = com.google.gson.Gson().fromJson(responseString, com.google.gson.JsonObject::class.java)
                             val accessToken = jsonObject.get("access_token")?.asString
+                            val refreshToken = jsonObject.get("refresh_token")?.asString
 
                             if (!accessToken.isNullOrEmpty()) {
-                                prefs.edit().putString("microsoft_access_token", accessToken).apply()
-                                android.util.Log.d("OAuth", "Successfully acquired and saved microsoft_access_token!")
+                                prefs.edit().apply {
+                                    putString("microsoft_access_token", accessToken)
+                                    if (!refreshToken.isNullOrEmpty()) {
+                                        putString("microsoft_refresh_token", refreshToken)
+                                    }
+                                    apply()
+                                }
+                                android.util.Log.d(
+                                    "OAuth",
+                                    "Successfully acquired and saved microsoft_access_token (hasRefreshToken=${!refreshToken.isNullOrEmpty()})!"
+                                )
 
                                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                                     Toast.makeText(this@MainActivity, "Outlook signed in successfully!", Toast.LENGTH_SHORT).show()
