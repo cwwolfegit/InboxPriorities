@@ -39,10 +39,10 @@ class GmailServiceRepository(
     }
 
     private fun captureTechnicalDetail(operation: String, e: Throwable): String {
-        val type = e::class.java.simpleName.ifBlank { "Exception" }
+        val type = DiagnosticLogger.formatErrorType(e)
         val msg = e.message ?: e.localizedMessage ?: "No message"
         val causeInfo = e.cause?.let { c ->
-            " | Cause: ${c::class.java.simpleName}: ${c.message ?: "No message"}"
+            " | Cause: ${DiagnosticLogger.formatErrorType(c)}: ${c.message ?: "No message"}"
         }.orEmpty()
         val detail = "$operation -> $type: $msg$causeInfo"
         DiagnosticLogger.record(
@@ -192,6 +192,7 @@ class GmailServiceRepository(
 
             var skippedMessages = 0
             for (messageItem in messages) {
+                val itemIdHint = messageItem.id?.takeLast(8)?.let { "..$it" } ?: "none"
                 try {
                     val fullMessage = service.users().messages()
                         .get("me", messageItem.id)
@@ -203,6 +204,12 @@ class GmailServiceRepository(
                     if (msgId.isNullOrBlank()) {
                         skippedMessages++
                         Log.w(TAG, "Skipping Gmail message with blank id in $emailAddress")
+                        DiagnosticLogger.record(
+                            account = emailAddress,
+                            operation = "fetchRecentEmails",
+                            errorType = "SKIPPED_MSG",
+                            message = "Blank message id (ref=$itemIdHint)"
+                        )
                         continue
                     }
 
@@ -226,16 +233,28 @@ class GmailServiceRepository(
                     if (e.statusCode == 401 || e.statusCode == 403) throw e
                     skippedMessages++
                     Log.w(TAG, "Failed to fetch individual message ${messageItem.id} for $emailAddress: ${e.message}", e)
+                    DiagnosticLogger.record(
+                        account = emailAddress,
+                        operation = "fetchRecentEmails",
+                        errorType = "SKIPPED_MSG",
+                        message = "HTTP ${e.statusCode} fetching msg=$itemIdHint: ${e.details?.message ?: e.message ?: "error"}"
+                    )
                 } catch (e: Exception) {
                     skippedMessages++
                     Log.w(TAG, "Failed to parse individual message ${messageItem.id} for $emailAddress: ${e.message}", e)
+                    DiagnosticLogger.record(
+                        account = emailAddress,
+                        operation = "fetchRecentEmails",
+                        errorType = "SKIPPED_MSG",
+                        message = "${DiagnosticLogger.formatErrorType(e)} on msg=$itemIdHint: ${e.message ?: "parse error"}"
+                    )
                 }
             }
             if (skippedMessages > 0) {
                 DiagnosticLogger.record(
                     account = emailAddress,
                     operation = "fetchRecentEmails_partial",
-                    errorType = "PartialMessageFailure",
+                    errorType = "PARTIAL_BATCH",
                     message = "Skipped $skippedMessages of ${messages.size} messages (parsed ${emailList.size})"
                 )
             }

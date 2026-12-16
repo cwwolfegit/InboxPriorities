@@ -29,11 +29,11 @@ class OutlookEmailRepository(
         detailMessage: String,
         e: Throwable? = null
     ): String {
-        val type = e?.let { it::class.java.simpleName.ifBlank { "Exception" } } ?: "GraphApiError"
+        val type = e?.let { DiagnosticLogger.formatErrorType(it) } ?: "GraphApiError"
         val causeInfo = e?.cause?.let { c ->
-            " | Cause: ${c::class.java.simpleName}:${c.message ?: "No message"}"
+            " | Cause: ${DiagnosticLogger.formatErrorType(c)}: ${c.message ?: "No message"}"
         }.orEmpty()
-        val detail = "$operation ->$type: $detailMessage$causeInfo"
+        val detail = "$operation -> $type: $detailMessage$causeInfo"
         DiagnosticLogger.record(
             account = emailAddress,
             operation = operation,
@@ -72,7 +72,7 @@ class OutlookEmailRepository(
         } else {
             AccountAuthException(
                 title = "Outlook API Error ($statusCode)",
-                reason = "Microsoft Graph rejected the Outlook request for $emailAddress (HTTP$statusCode).",
+                reason = "Microsoft Graph rejected the Outlook request for $emailAddress (HTTP $statusCode).",
                 howToFix = "Check your account connection and try reconnecting $emailAddress.",
                 technicalDetail = detail
             )
@@ -103,7 +103,7 @@ class OutlookEmailRepository(
                     val errBody = response.body?.string()
                     Log.e(
                         TAG,
-                        "Microsoft Graph API error: ${response.code} - ${response.message} for$emailAddress"
+                        "Microsoft Graph API error: ${response.code} - ${response.message} for $emailAddress"
                     )
                     throw classifyGraphError(
                         "fetchEmails",
@@ -126,9 +126,16 @@ class OutlookEmailRepository(
                     if (id.isBlank()) {
                         skippedOrFallbackCount++
                         Log.w(TAG, "Outlook message missing id for $emailAddress; skipping")
+                        DiagnosticLogger.record(
+                            account = emailAddress,
+                            operation = "fetchEmails",
+                            errorType = "SKIPPED_MSG",
+                            message = "Graph message missing id; skipped"
+                        )
                         continue
                     }
 
+                    val msgIdHint = id.takeLast(8)
                     val subject = messageObj.get("subject")?.asString ?: "No Subject"
                     val bodyPreview = messageObj.get("bodyPreview")?.asString ?: ""
 
@@ -147,7 +154,15 @@ class OutlookEmailRepository(
 
                     val receivedDateTime = messageObj.get("receivedDateTime")?.asString
                     val (timestamp, timestampFallback) = parseIsoTimestampWithStatus(receivedDateTime)
-                    if (timestampFallback) skippedOrFallbackCount++
+                    if (timestampFallback) {
+                        skippedOrFallbackCount++
+                        DiagnosticLogger.record(
+                            account = emailAddress,
+                            operation = "fetchEmails",
+                            errorType = "TIMESTAMP_FALLBACK",
+                            message = "msg=..$msgIdHint bad receivedDateTime='$receivedDateTime'"
+                        )
+                    }
 
                     emailList.add(
                         Email(
@@ -164,16 +179,16 @@ class OutlookEmailRepository(
                     DiagnosticLogger.record(
                         account = emailAddress,
                         operation = "fetchEmails_partial",
-                        errorType = "PartialPayloadIssue",
+                        errorType = "PARTIAL_BATCH",
                         message = "Handled $skippedOrFallbackCount item issue(s) out of ${valueArray.size()} Graph messages (parsed ${emailList.size})"
                     )
                 }
-                Log.d(TAG, "Successfully parsed ${emailList.size} Outlook emails for$emailAddress.")
+                Log.d(TAG, "Successfully parsed ${emailList.size} Outlook emails for $emailAddress.")
             }
         } catch (e: AuthExpiredException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Exception in fetchEmails for Outlook account $emailAddress:${e.message}", e)
+            Log.e(TAG, "Exception in fetchEmails for Outlook account $emailAddress: ${e.message}", e)
             val detail = captureTechnicalDetail("fetchEmails", e.message ?: "Unexpected error", e)
             throw AccountAuthException(
                 title = "Outlook Sync Error",
@@ -208,7 +223,7 @@ class OutlookEmailRepository(
                     val errBody = response.body?.string()
                     Log.e(
                         TAG,
-                        "Microsoft Graph unread count error: ${response.code} - ${response.message} for$emailAddress"
+                        "Microsoft Graph unread count error: ${response.code} - ${response.message} for $emailAddress"
                     )
                     throw classifyGraphError(
                         "getUnreadInboxCount",
@@ -241,7 +256,7 @@ class OutlookEmailRepository(
         } catch (e: AuthExpiredException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Exception in getUnreadInboxCount for $emailAddress:${e.message}", e)
+            Log.e(TAG, "Exception in getUnreadInboxCount for $emailAddress: ${e.message}", e)
             val detail =
                 captureTechnicalDetail("getUnreadInboxCount", e.message ?: "Unexpected error", e)
             throw AccountAuthException(
@@ -285,7 +300,7 @@ class OutlookEmailRepository(
                     val errBody = response.body?.string()
                     Log.e(
                         TAG,
-                        "Microsoft Graph unread today error: ${response.code} - ${response.message} for$emailAddress"
+                        "Microsoft Graph unread today error: ${response.code} - ${response.message} for $emailAddress"
                     )
                     throw classifyGraphError(
                         "getUnreadTodayCount",
@@ -313,7 +328,7 @@ class OutlookEmailRepository(
         } catch (e: AuthExpiredException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Exception in getUnreadTodayCount for $emailAddress:${e.message}", e)
+            Log.e(TAG, "Exception in getUnreadTodayCount for $emailAddress: ${e.message}", e)
             val detail =
                 captureTechnicalDetail("getUnreadTodayCount", e.message ?: "Unexpected error", e)
             throw AccountAuthException(

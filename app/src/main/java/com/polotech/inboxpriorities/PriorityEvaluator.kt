@@ -55,7 +55,18 @@ object PriorityEvaluator {
                     message = "Could not extract valid email from sender '$sender'"
                 )
             } else {
-                val isMatchedContact = isContact(cleanEmail)
+                val isMatchedContact = try {
+                    isContact(cleanEmail)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Contact check failed for '$cleanEmail': ${e.message}", e)
+                    DiagnosticLogger.record(
+                        account = "rule_engine",
+                        operation = "evaluatePriority_contact",
+                        errorType = DiagnosticLogger.formatErrorType(e),
+                        message = "isContact failed for '$cleanEmail': ${e.message ?: "Unknown error"}"
+                    )
+                    false
+                }
                 Log.d(TAG, "Evaluating contact priority setting ($parsedContactPriority) for sender raw: '$sender' -> cleaned: '$cleanEmail'. Is contact match? $isMatchedContact")
                 if (isMatchedContact) {
                     return Pair(parsedContactPriority, "Contacts Setting")
@@ -81,7 +92,7 @@ object PriorityEvaluator {
             DiagnosticLogger.record(
                 account = "rule_engine",
                 operation = "ruleMatches",
-                errorType = e::class.java.simpleName.ifBlank { "RuleEvaluationException" },
+                errorType = DiagnosticLogger.formatErrorType(e),
                 message = "Rule '${rule.name}' failed: ${e.message ?: "Unknown error"}"
             )
             false
