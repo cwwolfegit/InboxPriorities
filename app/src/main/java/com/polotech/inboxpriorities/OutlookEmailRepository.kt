@@ -113,11 +113,29 @@ class OutlookEmailRepository(
                     )
                 }
 
-                val responseBody = response.body?.string() ?: return@withContext emptyList()
+                val responseBody = response.body?.string()
+                if (responseBody.isNullOrBlank()) {
+                    DiagnosticLogger.record(
+                        account = emailAddress,
+                        operation = "fetchEmails",
+                        errorType = "EMPTY_RESPONSE_BODY",
+                        message = "Graph returned HTTP ${response.code} with blank body; returning empty list"
+                    )
+                    return@withContext emptyList()
+                }
+
                 val gson = GsonBuilder().create()
                 val jsonObject = gson.fromJson(responseBody, JsonObject::class.java)
-                val valueArray =
-                    jsonObject.getAsJsonArray("value") ?: return@withContext emptyList()
+                val valueArray = jsonObject.getAsJsonArray("value")
+                if (valueArray == null) {
+                    DiagnosticLogger.record(
+                        account = emailAddress,
+                        operation = "fetchEmails",
+                        errorType = "MISSING_VALUE_ARRAY",
+                        message = "Graph response missing 'value' array; returning empty list"
+                    )
+                    return@withContext emptyList()
+                }
 
                 var skippedOrFallbackCount = 0
                 for (item in valueArray) {
@@ -232,7 +250,16 @@ class OutlookEmailRepository(
                         errBody
                     )
                 }
-                val bodyString = response.body?.string() ?: return@withContext Pair(0, false)
+                val bodyString = response.body?.string()
+                if (bodyString.isNullOrBlank()) {
+                    DiagnosticLogger.record(
+                        account = emailAddress,
+                        operation = "getUnreadInboxCount",
+                        errorType = "EMPTY_RESPONSE_BODY",
+                        message = "Graph returned HTTP ${response.code} with blank body; defaulting to 0"
+                    )
+                    return@withContext Pair(0, false)
+                }
 
                 val gson = GsonBuilder().create()
                 val jsonObject = gson.fromJson(bodyString, JsonObject::class.java)
@@ -309,7 +336,16 @@ class OutlookEmailRepository(
                         errBody
                     )
                 }
-                val bodyString = response.body?.string() ?: return@withContext 0
+                val bodyString = response.body?.string()
+                if (bodyString.isNullOrBlank()) {
+                    DiagnosticLogger.record(
+                        account = emailAddress,
+                        operation = "getUnreadTodayCount",
+                        errorType = "EMPTY_RESPONSE_BODY",
+                        message = "Graph returned HTTP ${response.code} with blank body; defaulting to 0"
+                    )
+                    return@withContext 0
+                }
 
                 val gson = GsonBuilder().create()
                 val jsonObject = gson.fromJson(bodyString, JsonObject::class.java)

@@ -22,10 +22,19 @@ object MicrosoftAuthHelper {
     private const val TOKEN_ENDPOINT = "https://login.microsoftonline.com/common/oauth2/v2.0/token"
     private const val SCOPE = "https://graph.microsoft.com/Mail.Read offline_access"
 
+    private const val LEGACY_ACCESS_TOKEN_KEY = "microsoft_access_token"
+    private const val LEGACY_REFRESH_TOKEN_KEY = "microsoft_refresh_token"
+
     private val httpClient = OkHttpClient()
     private val gson = Gson()
 
     private var currentCodeVerifier: String? = null
+
+    fun accessTokenKeyFor(emailAddress: String): String =
+        "microsoft_access_token_${emailAddress.trim().lowercase()}"
+
+    fun refreshTokenKeyFor(emailAddress: String): String =
+        "microsoft_refresh_token_${emailAddress.trim().lowercase()}"
 
     // Generate a cryptographically secure random string for PKCE verifier
     fun generateCodeVerifier(): String {
@@ -79,17 +88,24 @@ object MicrosoftAuthHelper {
     fun getSavedVerifier(): String? = currentCodeVerifier
 
     // Silently refresh Outlook access token using stored offline_access refresh token
-    suspend fun refreshTokenSilently(context: Context, emailAddress: String = "OUTLOOK"): String? =
+    suspend fun refreshTokenSilently(context: Context, emailAddress: String): String? =
         withContext(Dispatchers.IO) {
             val prefs = context.getSharedPreferences("AuthPrefs", Context.MODE_PRIVATE)
-            val refreshToken = prefs.getString("microsoft_refresh_token", null)
+            val perAccountRefreshKey = refreshTokenKeyFor(emailAddress)
+            val perAccountAccessKey = accessTokenKeyFor(emailAddress)
+
+            // Prefer per-account refresh token; fall back to legacy global key for pre-migration sessions
+            val refreshToken = prefs.getString(perAccountRefreshKey, null)
+                ?.takeIf { it.isNotBlank() }
+                ?: prefs.getString(LEGACY_REFRESH_TOKEN_KEY, null)?.takeIf { it.isNotBlank() }
+
             if (refreshToken.isNullOrBlank()) {
-                Log.d("OAuth", "No microsoft_refresh_token stored for silent Outlook refresh")
+                Log.d("OAuth", "No refresh token stored for silent Outlook refresh ($emailAddress)")
                 DiagnosticLogger.record(
                     account = emailAddress,
                     operation = "refreshTokenSilently",
                     errorType = "MISSING_REFRESH_TOKEN",
-                    message = "No microsoft_refresh_token found in AuthPrefs (likely signed in prior to build 44)"
+                    message = "No microsoft_refresh_token found in AuthPrefs for $emailAddress"
                 )
                 return@withContext null
             }
@@ -110,30 +126,40 @@ object MicrosoftAuthHelper {
                 httpClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
                         val errorBody = response.body?.string().orEmpty()
-                        Log.w("OAuth", "Silent Outlook refresh failed (${response.code}): $errorBody")
+                        Log.w("OAuth", "Silent Outlook refresh failed for $emailAddress (${response.code}):$errorBody")
                         DiagnosticLogger.record(
                             account = emailAddress,
                             operation = "refreshTokenSilently",
                             errorType = "HTTP_${response.code}",
-                            message = "Microsoft token refresh rejected (${response.code}): ${errorBody.take(300)}"
+                            message = "Microsoft token refresh rejected (${response.code}):${errorBody.take(300)}"
                         )
                         return@withContext null
                     }
 
-                    val responseString = response.body?.string() ?: return@withContext null
+                    val responseString = response.body?.string()
+                    if (responseString.isNullOrBlank()) {
+                        DiagnosticLogger.record(
+                            account = emailAddress,
+                            operation = "refreshTokenSilently",
+                            errorType = "EMPTY_RESPONSE_BODY",
+                            message = "Microsoft token refresh returned HTTP ${response.code} with empty body"
+                        )
+                        return@withContext null
+                    }
+
                     val jsonObject = gson.fromJson(responseString, JsonObject::class.java)
                     val newAccessToken = jsonObject.get("access_token")?.asString
                     val rotatedRefreshToken = jsonObject.get("refresh_token")?.asString
 
                     if (!newAccessToken.isNullOrBlank()) {
                         prefs.edit().apply {
-                            putString("microsoft_access_token", newAccessToken)
+                            putString(perAccountAccessKey, newAccessToken)
                             if (!rotatedRefreshToken.isNullOrBlank()) {
-                                putString("microsoft_refresh_token", rotatedRefreshToken)
+                                putString(perAccountRefreshKey, rotatedRefreshToken)
                             }
                             apply()
                         }
-                        Log.d("OAuth", "Successfully refreshed microsoft_access_token silently")
+                        Log.d("OAuth", "Successfully refreshed Outlook access token silently for $emailAddress")
                         DiagnosticLogger.record(
                             account = emailAddress,
                             operation = "refreshTokenSilently",
@@ -152,7 +178,7 @@ object MicrosoftAuthHelper {
                     newAccessToken
                 }
             } catch (e: Exception) {
-                Log.e("OAuth", "Exception during silent Outlook token refresh", e)
+                Log.e("OAuth", "Exception during silent Outlook token refresh for $emailAddress", e)
                 DiagnosticLogger.record(
                     account = emailAddress,
                     operation = "refreshTokenSilently",

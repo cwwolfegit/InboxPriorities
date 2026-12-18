@@ -180,20 +180,29 @@ class MainViewModel(
         try {
             // Automatically restore saved tokens from storage on startup
             prefs.all.forEach { (key, value) ->
-                if (key.startsWith("token_") && value is String) {
-                    val email = key.removePrefix("token_")
-                    if (email.isNotBlank() && value.isNotBlank()) {
-                        if (email.endsWith("@outlook.com", ignoreCase = true)) {
+                if (value !is String || value.isBlank()) return@forEach
+                when {
+                    key.startsWith("microsoft_access_token_") -> {
+                        val email = key.removePrefix("microsoft_access_token_")
+                        if (email.isNotBlank()) {
                             activeOutlookTokens[email] = value
                             android.util.Log.d("Debug_MainViewModel", "Restored saved Outlook token for $email from SharedPreferences")
-                        } else {
-                            activeGoogleTokens[email] = value
-                            android.util.Log.d("Debug_MainViewModel", "Restored saved Google token for $email from SharedPreferences")
+                        }
+                    }
+                    key.startsWith("token_") -> {
+                        val email = key.removePrefix("token_")
+                        if (email.isNotBlank()) {
+                            if (email.endsWith("@outlook.com", ignoreCase = true)) {
+                                activeOutlookTokens[email] = value
+                                android.util.Log.d("Debug_MainViewModel", "Restored saved Outlook token for $email from SharedPreferences")
+                            } else {
+                                activeGoogleTokens[email] = value
+                                android.util.Log.d("Debug_MainViewModel", "Restored saved Google token for $email from SharedPreferences")
+                            }
                         }
                     }
                 }
             }
-
             // Wait for Room database to emit the saved accounts before triggering fetches
             viewModelScope.launch {
                 try {
@@ -249,30 +258,32 @@ class MainViewModel(
 
     private fun cacheOutlookToken(context: Context, email: String, accessToken: String) {
         if (email.isNotBlank() && accessToken.isNotBlank()) {
-            activeOutlookTokens[email] = accessToken
+            val normalizedEmail = email.trim().lowercase()
+            activeOutlookTokens[normalizedEmail] = accessToken
             context.getSharedPreferences("AuthPrefs", Context.MODE_PRIVATE)
                 .edit()
-                .putString("microsoft_access_token", accessToken)
+                .putString(MicrosoftAuthHelper.accessTokenKeyFor(normalizedEmail), accessToken)
                 .apply()
         }
     }
-
     private fun getCachedToken(context: Context, account: EmailAccount): String? {
         return when (account.provider) {
             AccountProvider.OUTLOOK -> {
-                context.getSharedPreferences("AuthPrefs", Context.MODE_PRIVATE)
-                    .getString("microsoft_access_token", null)
+                val normalizedEmail = account.emailAddress.trim().lowercase()
+                val authPrefs = context.getSharedPreferences("AuthPrefs", Context.MODE_PRIVATE)
+                authPrefs.getString(MicrosoftAuthHelper.accessTokenKeyFor(normalizedEmail), null)
                     ?.takeIf { it.isNotBlank() }
+                    ?: activeOutlookTokens[normalizedEmail]?.takeIf { it.isNotBlank() }
                     ?: activeOutlookTokens[account.emailAddress]?.takeIf { it.isNotBlank() }
+                    ?: authPrefs.getString("microsoft_access_token", null)?.takeIf { it.isNotBlank() }
             }
             else -> activeGoogleTokens[account.emailAddress]?.takeIf { it.isNotBlank() }
         }
     }
-
     private suspend fun refreshTokenSilently(context: Context, account: EmailAccount): String? {
         return when (account.provider) {
             AccountProvider.OUTLOOK -> {
-                val refreshed = MicrosoftAuthHelper.refreshTokenSilently(context)
+                val refreshed = MicrosoftAuthHelper.refreshTokenSilently(context, account.emailAddress)
                 if (!refreshed.isNullOrBlank()) {
                     cacheOutlookToken(context, account.emailAddress, refreshed)
                     refreshed
@@ -381,13 +392,23 @@ class MainViewModel(
 
     fun toggleRule(ruleToToggle: PriorityRule, isEnabled: Boolean) {
         viewModelScope.launch {
-            val updatedList = rules.value.map { rule ->
-                if (rule.id == ruleToToggle.id) rule.copy(isEnabled = isEnabled) else rule
+            try {
+                val updatedList = rules.value.map { rule ->
+                    if (rule.id == ruleToToggle.id) rule.copy(isEnabled = isEnabled) else rule
+                }
+                repository.saveRules(updatedList)
+            } catch (e: Exception) {
+                Log.e("Debug_MainViewModel", "Failed to toggle rule '${ruleToToggle.name}'", e)
+                DiagnosticLogger.record(
+                    account = "ALL",
+                    operation = "toggleRule",
+                    errorType = DiagnosticLogger.formatErrorType(e),
+                    message = "Failed to toggle rule '${ruleToToggle.name}': ${e.localizedMessage ?: e}"
+                )
+                _ruleError.value = "Failed to update rule."
             }
-            repository.saveRules(updatedList)
         }
     }
-
     fun clearRuleError() {
         _ruleError.value = null
     }
@@ -408,46 +429,76 @@ class MainViewModel(
         _ruleError.value = null
 
         viewModelScope.launch {
-            val updatedList = if (editingRuleId != null) {
-                rules.value.map { rule ->
-                    if (rule.id == editingRuleId) {
-                        rule.copy(name = name, matchPattern = pattern, ruleType = ruleType, priorityLevel = priorityLevel)
-                    } else {
-                        rule
+            try {
+                val updatedList = if (editingRuleId != null) {
+                    rules.value.map { rule ->
+                        if (rule.id == editingRuleId) {
+                            rule.copy(name = name, matchPattern = pattern, ruleType = ruleType, priorityLevel = priorityLevel)
+                        } else {
+                            rule
+                        }
                     }
+                } else {
+                    val newRule = PriorityRule(
+                        id = UUID.randomUUID().toString(),
+                        name = name,
+                        matchPattern = pattern,
+                        ruleType = ruleType,
+                        priorityLevel = priorityLevel,
+                        isEnabled = true
+                    )
+                    rules.value + newRule
                 }
-            } else {
-                val newRule = PriorityRule(
-                    id = UUID.randomUUID().toString(),
-                    name = name,
-                    matchPattern = pattern,
-                    ruleType = ruleType,
-                    priorityLevel = priorityLevel,
-                    isEnabled = true
+                repository.saveRules(updatedList)
+            } catch (e: Exception) {
+                Log.e("Debug_MainViewModel", "Failed to save rule '$name'", e)
+                DiagnosticLogger.record(
+                    account = "ALL",
+                    operation = "addRule",
+                    errorType = DiagnosticLogger.formatErrorType(e),
+                    message = "Failed to save rule '$name': ${e.localizedMessage ?: e}"
                 )
-                rules.value + newRule
+                _ruleError.value = "Failed to save rule."
             }
-            repository.saveRules(updatedList)
         }
         return true // Save succeeded
     }
-
     fun updateRule(oldRule: PriorityRule, newRule: PriorityRule) {
         viewModelScope.launch {
-            val updatedList = rules.value.map { rule ->
-                if (rule.id == oldRule.id) newRule else rule
+            try {
+                val updatedList = rules.value.map { rule ->
+                    if (rule.id == oldRule.id) newRule else rule
+                }
+                repository.saveRules(updatedList)
+            } catch (e: Exception) {
+                Log.e("Debug_MainViewModel", "Failed to update rule '${oldRule.name}'", e)
+                DiagnosticLogger.record(
+                    account = "ALL",
+                    operation = "updateRule",
+                    errorType = DiagnosticLogger.formatErrorType(e),
+                    message = "Failed to update rule '${oldRule.name}': ${e.localizedMessage ?: e}"
+                )
+                _ruleError.value = "Failed to update rule."
             }
-            repository.saveRules(updatedList)
         }
     }
-
     fun deleteRule(ruleToDelete: PriorityRule) {
         viewModelScope.launch {
-            val updatedList = rules.value.filterNot { it.id == ruleToDelete.id }
-            repository.saveRules(updatedList)
+            try {
+                val updatedList = rules.value.filterNot { it.id == ruleToDelete.id }
+                repository.saveRules(updatedList)
+            } catch (e: Exception) {
+                Log.e("Debug_MainViewModel", "Failed to delete rule '${ruleToDelete.name}'", e)
+                DiagnosticLogger.record(
+                    account = "ALL",
+                    operation = "deleteRule",
+                    errorType = DiagnosticLogger.formatErrorType(e),
+                    message = "Failed to delete rule '${ruleToDelete.name}': ${e.localizedMessage ?: e}"
+                )
+                _ruleError.value = "Failed to delete rule."
+            }
         }
     }
-
 // --- Account Management Functions ---
 
     fun clearAccountError() {
@@ -466,50 +517,92 @@ class MainViewModel(
         _accountError.value = null
 
         viewModelScope.launch {
-            val newAccount = EmailAccount(
-                id = UUID.randomUUID().toString(),
-                emailAddress = email,
-                nickname = nickname,
-                provider = provider
-            )
-            val updatedList = accounts.value + newAccount
-            repository.saveAccounts(updatedList)
-            android.util.Log.d("Debug_MainViewModel", "Added new account: $email")
+            try {
+                val newAccount = EmailAccount(
+                    id = UUID.randomUUID().toString(),
+                    emailAddress = email,
+                    nickname = nickname,
+                    provider = provider
+                )
+                val updatedList = accounts.value + newAccount
+                repository.saveAccounts(updatedList)
+                android.util.Log.d("Debug_MainViewModel", "Added new account: $email")
+            } catch (e: Exception) {
+                Log.e("Debug_MainViewModel", "Failed to add account '$email'", e)
+                DiagnosticLogger.record(
+                    account = email,
+                    operation = "addAccount",
+                    errorType = DiagnosticLogger.formatErrorType(e),
+                    message = "Failed to add account ($provider): ${e.localizedMessage ?: e}"
+                )
+                _accountError.value = "Failed to save account."
+            }
         }
         return true // Save succeeded
     }
-
     fun updateAccountOrder(newOrder: List<EmailAccount>) {
         viewModelScope.launch {
-            repository.saveAccounts(newOrder)
+            try {
+                repository.saveAccounts(newOrder)
+            } catch (e: Exception) {
+                Log.e("Debug_MainViewModel", "Failed to update account order", e)
+                DiagnosticLogger.record(
+                    account = "ALL",
+                    operation = "updateAccountOrder",
+                    errorType = DiagnosticLogger.formatErrorType(e),
+                    message = e.localizedMessage ?: e.toString()
+                )
+                _accountError.value = "Failed to update account order."
+            }
         }
     }
-
     fun retryAccountAuth(email: String, newToken: String, context: Context) {
-        if (email.endsWith("@outlook.com", ignoreCase = true)) {
+        val account = accounts.value.firstOrNull { it.emailAddress.equals(email, ignoreCase = true) }
+        val isOutlook = account?.provider == AccountProvider.OUTLOOK ||
+                email.endsWith("@outlook.com", ignoreCase = true)
+        if (isOutlook) {
             cacheOutlookToken(context, email, newToken)
         } else {
             cacheGoogleToken(email, newToken)
         }
         loadAllDefinedAccounts(context, force = true)
     }
-
     fun removeAccount(accountId: String) {
         viewModelScope.launch {
-            val updatedList = accounts.value.filterNot { it.id == accountId }
-            repository.saveAccounts(updatedList)
+            try {
+                val updatedList = accounts.value.filterNot { it.id == accountId }
+                repository.saveAccounts(updatedList)
+            } catch (e: Exception) {
+                Log.e("Debug_MainViewModel", "Failed to remove account '$accountId'", e)
+                DiagnosticLogger.record(
+                    account = accountId,
+                    operation = "removeAccount",
+                    errorType = DiagnosticLogger.formatErrorType(e),
+                    message = e.localizedMessage ?: e.toString()
+                )
+                _accountError.value = "Failed to remove account."
+            }
         }
     }
-
     fun updateAccount(oldAccount: EmailAccount, updatedAccount: EmailAccount) {
         viewModelScope.launch {
-            val updatedList = accounts.value.map { account ->
-                if (account.id == oldAccount.id) updatedAccount else account
+            try {
+                val updatedList = accounts.value.map { account ->
+                    if (account.id == oldAccount.id) updatedAccount else account
+                }
+                repository.saveAccounts(updatedList)
+            } catch (e: Exception) {
+                Log.e("Debug_MainViewModel", "Failed to update account '${oldAccount.emailAddress}'", e)
+                DiagnosticLogger.record(
+                    account = oldAccount.emailAddress,
+                    operation = "updateAccount",
+                    errorType = DiagnosticLogger.formatErrorType(e),
+                    message = e.localizedMessage ?: e.toString()
+                )
+                _accountError.value = "Failed to update account."
             }
-            repository.saveAccounts(updatedList)
         }
     }
-
     private fun buildAuthNoticeFromException(account: EmailAccount, e: Throwable): AccountAuthNotice? {
         if (e is AccountAuthException) {
             return AccountAuthNotice(
@@ -822,7 +915,14 @@ class MainViewModel(
                 android.util.Log.d("Debug_MainViewModel", "StateFlows successfully updated after account load.")
 
             } catch (e: Exception) {
+                hasLoadedAccountsOnStartup = false
                 android.util.Log.e("Debug_MainViewModel", "Fatal exception in loadAllDefinedAccounts coroutine", e)
+                DiagnosticLogger.record(
+                    account = "ALL",
+                    operation = "loadAllDefinedAccounts_fatal",
+                    errorType = DiagnosticLogger.formatErrorType(e),
+                    message = e.localizedMessage ?: e.toString()
+                )
             } finally {
                 _isLoading.value = false
                 android.util.Log.d("Debug_MainViewModel", "--- END loadAllDefinedAccounts ---")

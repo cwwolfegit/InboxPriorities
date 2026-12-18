@@ -48,12 +48,24 @@ class GoogleAuthHelper(val context: Context) {
             authorizationClient.authorize(request)
                 .addOnSuccessListener { authorizationResult ->
                     if (!cont.isActive) return@addOnSuccessListener
-                    if (!authorizationResult.hasResolution() && !authorizationResult.accessToken.isNullOrBlank()) {
-                        cont.resume(authorizationResult.accessToken)
+                    val token = authorizationResult.accessToken
+                    if (!authorizationResult.hasResolution() && !token.isNullOrBlank()) {
+                        cont.resume(token)
                     } else {
+                        val reason = if (authorizationResult.hasResolution()) {
+                            "Interactive resolution required"
+                        } else {
+                            "Authorization succeeded but access token was blank"
+                        }
                         Log.d(
                             "Debug_Auth",
-                            "Silent Google auth required resolution or returned empty token for $email (hasResolution=${authorizationResult.hasResolution()})"
+                            "Silent Google auth unavailable for $email: $reason (hasResolution=${authorizationResult.hasResolution()})"
+                        )
+                        DiagnosticLogger.record(
+                            account = email,
+                            operation = "refreshTokenSilently",
+                            errorType = if (authorizationResult.hasResolution()) "RESOLUTION_REQUIRED" else "EMPTY_ACCESS_TOKEN",
+                            message = reason
                         )
                         cont.resume(null)
                     }
@@ -61,6 +73,12 @@ class GoogleAuthHelper(val context: Context) {
                 .addOnFailureListener { e ->
                     if (!cont.isActive) return@addOnFailureListener
                     Log.w("Debug_Auth", "Silent Google token refresh failed for $email", e)
+                    DiagnosticLogger.record(
+                        account = email,
+                        operation = "refreshTokenSilently",
+                        errorType = DiagnosticLogger.formatErrorType(e),
+                        message = e.localizedMessage ?: e.toString()
+                    )
                     cont.resume(null)
                 }
         }
