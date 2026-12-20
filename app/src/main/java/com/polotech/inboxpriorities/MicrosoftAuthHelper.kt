@@ -30,6 +30,39 @@ object MicrosoftAuthHelper {
 
     private var currentCodeVerifier: String? = null
 
+    fun clearStoredTokens(context: Context, emailAddress: String, clearLegacy: Boolean = false) {
+        val normalizedEmail = emailAddress.trim().lowercase()
+        val prefs = context.getSharedPreferences("AuthPrefs", Context.MODE_PRIVATE)
+        prefs.edit().apply {
+            remove(accessTokenKeyFor(normalizedEmail))
+            remove(refreshTokenKeyFor(normalizedEmail))
+            if (clearLegacy) {
+                remove(LEGACY_ACCESS_TOKEN_KEY)
+                remove(LEGACY_REFRESH_TOKEN_KEY)
+            }
+            apply()
+        }
+    }
+
+    fun saveTokens(
+        context: Context,
+        emailAddress: String,
+        accessToken: String,
+        refreshToken: String?
+    ) {
+        val normalizedEmail = emailAddress.trim().lowercase()
+        val prefs = context.getSharedPreferences("AuthPrefs", Context.MODE_PRIVATE)
+        prefs.edit().apply {
+            putString(accessTokenKeyFor(normalizedEmail), accessToken)
+            if (!refreshToken.isNullOrBlank()) {
+                putString(refreshTokenKeyFor(normalizedEmail), refreshToken)
+            }
+            remove(LEGACY_ACCESS_TOKEN_KEY)
+            remove(LEGACY_REFRESH_TOKEN_KEY)
+            apply()
+        }
+    }
+
     fun accessTokenKeyFor(emailAddress: String): String =
         "microsoft_access_token_${emailAddress.trim().lowercase()}"
 
@@ -95,10 +128,13 @@ object MicrosoftAuthHelper {
             val perAccountAccessKey = accessTokenKeyFor(emailAddress)
 
             // Prefer per-account refresh token; fall back to legacy global key for pre-migration sessions
-            val refreshToken = prefs.getString(perAccountRefreshKey, null)
+            val perAccountRefreshToken = prefs.getString(perAccountRefreshKey, null)
                 ?.takeIf { it.isNotBlank() }
-                ?: prefs.getString(LEGACY_REFRESH_TOKEN_KEY, null)?.takeIf { it.isNotBlank() }
+            val legacyRefreshToken = prefs.getString(LEGACY_REFRESH_TOKEN_KEY, null)
+                ?.takeIf { it.isNotBlank() }
 
+            val usedLegacyRefreshToken = perAccountRefreshToken == null && legacyRefreshToken != null
+            val refreshToken = perAccountRefreshToken ?: legacyRefreshToken
             if (refreshToken.isNullOrBlank()) {
                 Log.d("OAuth", "No refresh token stored for silent Outlook refresh ($emailAddress)")
                 DiagnosticLogger.record(
@@ -133,6 +169,20 @@ object MicrosoftAuthHelper {
                             errorType = "HTTP_${response.code}",
                             message = "Microsoft token refresh rejected (${response.code}):${errorBody.take(300)}"
                         )
+
+                        val isInvalidGrant = response.code == 400 &&
+                                (errorBody.contains("invalid_grant", ignoreCase = true) ||
+                                        errorBody.contains("AADSTS70000", ignoreCase = true))
+
+                        if (isInvalidGrant) {
+                            clearStoredTokens(
+                                context = context,
+                                emailAddress = emailAddress,
+                                clearLegacy = usedLegacyRefreshToken
+                            )
+                            Log.w("OAuth", "Cleared revoked Microsoft tokens for $emailAddress (clearLegacy=$usedLegacyRefreshToken)")
+                        }
+
                         return@withContext null
                     }
 

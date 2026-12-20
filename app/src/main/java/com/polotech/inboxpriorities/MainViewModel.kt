@@ -40,6 +40,16 @@ class MainViewModel(
     private val _isPro = MutableStateFlow(prefs.getBoolean("is_pro_unlocked", false))
     val isPro: StateFlow<Boolean> = _isPro.asStateFlow()
 
+    private fun clearOutlookToken(context: Context, email: String, clearLegacy: Boolean = false) {
+        val normalizedEmail = email.trim().lowercase()
+        activeOutlookTokens.keys
+            .filter { it.equals(email, ignoreCase = true) || it.equals(normalizedEmail, ignoreCase = true) }
+            .toList()
+            .forEach { activeOutlookTokens.remove(it) }
+
+        MicrosoftAuthHelper.clearStoredTokens(context, normalizedEmail, clearLegacy = clearLegacy)
+    }
+
     fun toggleTier() {
         val newState = !_isPro.value
         _isPro.value = newState
@@ -184,17 +194,19 @@ class MainViewModel(
                 when {
                     key.startsWith("microsoft_access_token_") -> {
                         val email = key.removePrefix("microsoft_access_token_")
-                        if (email.isNotBlank()) {
-                            activeOutlookTokens[email] = value
-                            android.util.Log.d("Debug_MainViewModel", "Restored saved Outlook token for $email from SharedPreferences")
+                        val normalizedEmail = email.trim().lowercase()
+                        if (normalizedEmail.isNotBlank()) {
+                            activeOutlookTokens[normalizedEmail] = value
+                            android.util.Log.d("Debug_MainViewModel", "Restored saved Outlook token for $normalizedEmail from SharedPreferences")
                         }
                     }
                     key.startsWith("token_") -> {
                         val email = key.removePrefix("token_")
                         if (email.isNotBlank()) {
                             if (email.endsWith("@outlook.com", ignoreCase = true)) {
-                                activeOutlookTokens[email] = value
-                                android.util.Log.d("Debug_MainViewModel", "Restored saved Outlook token for $email from SharedPreferences")
+                                val normalizedEmail = email.trim().lowercase()
+                                activeOutlookTokens[normalizedEmail] = value
+                                android.util.Log.d("Debug_MainViewModel", "Restored saved Outlook token for $normalizedEmail from SharedPreferences")
                             } else {
                                 activeGoogleTokens[email] = value
                                 android.util.Log.d("Debug_MainViewModel", "Restored saved Google token for $email from SharedPreferences")
@@ -259,13 +271,20 @@ class MainViewModel(
     private fun cacheOutlookToken(context: Context, email: String, accessToken: String) {
         if (email.isNotBlank() && accessToken.isNotBlank()) {
             val normalizedEmail = email.trim().lowercase()
+            activeOutlookTokens.keys
+                .filter { it.equals(email, ignoreCase = true) || it.equals(normalizedEmail, ignoreCase = true) }
+                .toList()
+                .forEach { activeOutlookTokens.remove(it) }
+
             activeOutlookTokens[normalizedEmail] = accessToken
             context.getSharedPreferences("AuthPrefs", Context.MODE_PRIVATE)
                 .edit()
                 .putString(MicrosoftAuthHelper.accessTokenKeyFor(normalizedEmail), accessToken)
+                .remove("microsoft_access_token")
                 .apply()
         }
     }
+
     private fun getCachedToken(context: Context, account: EmailAccount): String? {
         return when (account.provider) {
             AccountProvider.OUTLOOK -> {
@@ -280,6 +299,7 @@ class MainViewModel(
             else -> activeGoogleTokens[account.emailAddress]?.takeIf { it.isNotBlank() }
         }
     }
+
     private suspend fun refreshTokenSilently(context: Context, account: EmailAccount): String? {
         return when (account.provider) {
             AccountProvider.OUTLOOK -> {
@@ -288,6 +308,7 @@ class MainViewModel(
                     cacheOutlookToken(context, account.emailAddress, refreshed)
                     refreshed
                 } else {
+                    clearOutlookToken(context, account.emailAddress)
                     null
                 }
             }
@@ -367,6 +388,9 @@ class MainViewModel(
             android.util.Log.d("Debug_MainViewModel", "No cached token for ${account.emailAddress}; attempting silent refresh...")
             token = refreshTokenSilently(context, account)
             if (token.isNullOrBlank()) {
+                if (account.provider == AccountProvider.OUTLOOK) {
+                    clearOutlookToken(context, account.emailAddress)
+                }
                 DiagnosticLogger.record(
                     account = account.emailAddress,
                     operation = "loadAllDefinedAccounts",
@@ -383,7 +407,12 @@ class MainViewModel(
             if (e is AccountAuthException) throw e
             android.util.Log.d("Debug_MainViewModel", "Token expired for ${account.emailAddress}; attempting silent refresh & retry...")
             val refreshedToken = refreshTokenSilently(context, account)
-                ?: throw e
+            if (refreshedToken.isNullOrBlank()) {
+                if (account.provider == AccountProvider.OUTLOOK) {
+                    clearOutlookToken(context, account.emailAddress)
+                }
+                throw e
+            }
             fetchAccountDataWithToken(context, account, refreshedToken)
         }
     }
@@ -557,11 +586,22 @@ class MainViewModel(
         }
     }
     fun retryAccountAuth(email: String, newToken: String, context: Context) {
+        val normalizedEmail = email.trim().lowercase()
         val account = accounts.value.firstOrNull { it.emailAddress.equals(email, ignoreCase = true) }
         val isOutlook = account?.provider == AccountProvider.OUTLOOK ||
                 email.endsWith("@outlook.com", ignoreCase = true)
+
+        val errorKeys = _accountErrors.value.keys.filter { it.equals(email, ignoreCase = true) }
+        if (errorKeys.isNotEmpty()) {
+            _accountErrors.value = _accountErrors.value - errorKeys.toSet()
+        }
+        val noticeKeys = _accountAuthNotices.value.keys.filter { it.equals(email, ignoreCase = true) }
+        if (noticeKeys.isNotEmpty()) {
+            _accountAuthNotices.value = _accountAuthNotices.value - noticeKeys.toSet()
+        }
+
         if (isOutlook) {
-            cacheOutlookToken(context, email, newToken)
+            cacheOutlookToken(context, normalizedEmail, newToken)
         } else {
             cacheGoogleToken(email, newToken)
         }
