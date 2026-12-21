@@ -27,6 +27,34 @@ object DiagnosticLogger {
     private val events = ArrayDeque<DiagnosticEvent>()
     private val timeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
+    fun logUpgradeToProClicked(screen: String) {
+        record(
+            account = "billing",
+            operation = "upgrade_to_pro_clicked",
+            errorType = "INFO",
+            message = "screen=$screen"
+        )
+    }
+
+    fun logBillingResult(
+        action: String,
+        outcome: String,
+        detail: String? = null
+    ) {
+        val message = if (detail.isNullOrBlank()) {
+            "action=$action, outcome=$outcome"
+        } else {
+            "action=$action, outcome=$outcome, detail=$detail"
+        }
+        val level = if (outcome.startsWith("ERROR") || outcome == "FAILED") "WARN" else "INFO"
+        record(
+            account = "billing",
+            operation = "billing_result",
+            errorType = level,
+            message = message
+        )
+    }
+
     // Maps runtime exception types to readable names so R8-minified class names
     // (such as "mg") are still identifiable in diagnostic reports.
     fun formatErrorType(throwable: Throwable): String {

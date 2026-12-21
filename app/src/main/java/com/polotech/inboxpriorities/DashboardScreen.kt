@@ -149,7 +149,6 @@ fun DashboardScreen(
 
     // Collect Pro status and price from the BillingViewModel
     val isPro by billingViewModel.isProUnlocked.collectAsState()
-    val price by billingViewModel.productPrice.collectAsState()
     val activity = LocalContext.current as? Activity
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -299,35 +298,12 @@ fun DashboardScreen(
                 }
 
                 // Line 2: "Free Tier" badge
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isPro) {
-                        Color(0xFFE8F5E9)
-                    } else {
-                        Color(0xFFFFCDD2)
-                    },
-                    modifier = Modifier
-                        .then(
-                            if (!isPro && activity != null) {
-                                Modifier.clickable { billingViewModel.buyPro(activity) }
-                            } else {
-                                Modifier
-                            }
-                        )
-                ) {
-                    Text(
-                        text = if (isPro) "PRO Tier" else "Free Tier (Unlock Pro - $price)",
-                        color = if (isPro) {
-                            Color(0xFF2E7D32)
-                        } else {
-                            Color(0xFFB71C1C)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-
+                TierBadge(
+                    isPro = isPro,
+                    activity = activity,
+                    screen = "dashboard",
+                    onUpgradeClick = { act -> billingViewModel.buyPro(act) }
+                )
                 // Line 3: "Dashboard" on left, Refresh icon on right
                 Row(
                     modifier = Modifier.fillMaxWidth(),

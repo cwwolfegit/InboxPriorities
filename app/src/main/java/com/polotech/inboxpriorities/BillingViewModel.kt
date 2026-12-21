@@ -26,6 +26,10 @@ class BillingViewModel(application: Application) : AndroidViewModel(application)
         // This callback triggers when a purchase is successfully acknowledged
         _isProUnlocked.value = true
         prefs.edit().putBoolean("is_pro_unlocked", true).apply()
+        DiagnosticLogger.logBillingResult(
+            action = "purchase",
+            outcome = "PURCHASED_ACKNOWLEDGED"
+        )
     }
 
     init {
@@ -34,6 +38,10 @@ class BillingViewModel(application: Application) : AndroidViewModel(application)
             billingManager.checkExistingPurchases { hasPurchased ->
                 _isProUnlocked.value = hasPurchased
                 prefs.edit().putBoolean("is_pro_unlocked", hasPurchased).apply()
+                DiagnosticLogger.logBillingResult(
+                    action = "restore_check",
+                    outcome = if (hasPurchased) "PRO_FOUND" else "NOT_PURCHASED"
+                )
             }
             // Fetch the price from Google Play Console
             billingManager.queryProductDetails { details ->
@@ -42,17 +50,18 @@ class BillingViewModel(application: Application) : AndroidViewModel(application)
             }
         }
     }
+
     fun buyPro(activity: Activity) {
         // 1. Check if the user already bought Pro previously
         billingManager.checkExistingPurchases { hasPurchased ->
             if (hasPurchased) {
-                // Restore Pro state and update local preferences
+                // Restore Pro state and update AuthPrefs so diagnostic headers match
                 _isProUnlocked.value = true
-                getApplication<Application>()
-                    .getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-                    .edit()
-                    .putBoolean("is_pro_unlocked", true)
-                    .apply()
+                prefs.edit().putBoolean("is_pro_unlocked", true).apply()
+                DiagnosticLogger.logBillingResult(
+                    action = "buy_pro",
+                    outcome = "RESTORED"
+                )
 
                 android.widget.Toast.makeText(
                     getApplication(),
@@ -63,8 +72,17 @@ class BillingViewModel(application: Application) : AndroidViewModel(application)
                 // 2. No purchase found: proceed with standard purchase flow
                 val details = cachedProductDetails
                 if (details != null) {
+                    DiagnosticLogger.logBillingResult(
+                        action = "buy_pro",
+                        outcome = "LAUNCHED",
+                        detail = "productId=${details.productId}"
+                    )
                     billingManager.launchPurchaseFlow(activity, details)
                 } else {
+                    DiagnosticLogger.logBillingResult(
+                        action = "buy_pro",
+                        outcome = "ERROR_NO_PRODUCT_DETAILS"
+                    )
                     android.widget.Toast.makeText(
                         getApplication(),
                         "Product details not loaded. Check Play Console SKU configuration.",

@@ -31,38 +31,67 @@ class BillingManager(
         billingClient.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(billingResult: BillingResult) {
                 if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                    DiagnosticLogger.logBillingResult(
+                        action = "connect",
+                        outcome = "OK"
+                    )
                     onConnected()
+                } else {
+                    DiagnosticLogger.logBillingResult(
+                        action = "connect",
+                        outcome = "ERROR_${billingResult.responseCode}",
+                        detail = billingResult.debugMessage
+                    )
                 }
             }
+
             override fun onBillingServiceDisconnected() {
-                // Try to restart connection on the next request to Google Play by calling the startConnection again.
+                DiagnosticLogger.logBillingResult(
+                    action = "connect",
+                    outcome = "DISCONNECTED"
+                )
             }
         })
     }
 
     fun queryProductDetails(onResult: (ProductDetails?) -> Unit) {
+        val productId = "inbox_priorities_pro_lifetime"
         val productList = listOf(
             QueryProductDetailsParams.Product.newBuilder()
-                .setProductId("inbox_priorities_pro_lifetime")
+                .setProductId(productId)
                 .setProductType(BillingClient.ProductType.INAPP)
                 .build()
         )
         val params = QueryProductDetailsParams.newBuilder().setProductList(productList).build()
 
         billingClient.queryProductDetailsAsync(params) { billingResult, queryProductDetailsResult ->
-            // Add log statements here to inspect the result
-            Log.d("BillingManager", "queryProductDetails responseCode: ${billingResult.responseCode}, message: ${billingResult.debugMessage}")
+            Log.d(
+                "BillingManager",
+                "queryProductDetails responseCode: ${billingResult.responseCode}, message: ${billingResult.debugMessage}"
+            )
 
             val productDetailsList = queryProductDetailsResult.productDetailsList
             Log.d("BillingManager", "Found products count: ${productDetailsList?.size ?: 0}")
 
             if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                onResult(productDetailsList?.firstOrNull())
+                val product = productDetailsList?.firstOrNull()
+                DiagnosticLogger.logBillingResult(
+                    action = "query_product",
+                    outcome = if (product != null) "FOUND" else "NOT_FOUND",
+                    detail = "productId=$productId, count=${productDetailsList?.size ?: 0}"
+                )
+                onResult(product)
             } else {
+                DiagnosticLogger.logBillingResult(
+                    action = "query_product",
+                    outcome = "ERROR_${billingResult.responseCode}",
+                    detail = billingResult.debugMessage
+                )
                 onResult(null)
             }
         }
     }
+
     fun launchPurchaseFlow(activity: Activity, productDetails: ProductDetails) {
         val productDetailsParamsList = listOf(
             BillingFlowParams.ProductDetailsParams.newBuilder()
@@ -73,30 +102,103 @@ class BillingManager(
             .setProductDetailsParamsList(productDetailsParamsList)
             .build()
 
-        billingClient.launchBillingFlow(activity, billingFlowParams)
+        val result = billingClient.launchBillingFlow(activity, billingFlowParams)
+        DiagnosticLogger.logBillingResult(
+            action = "launch_flow",
+            outcome = if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                "LAUNCHED"
+            } else {
+                "ERROR_${result.responseCode}"
+            },
+            detail = "productId=${productDetails.productId}, msg=${result.debugMessage}"
+        )
     }
 
     override fun onPurchasesUpdated(billingResult: BillingResult, purchases: List<Purchase>?) {
-        if (billingResult.responseCode == BillingClient.BillingResponseCode.OK && purchases != null) {
-            for (purchase in purchases) {
-                handlePurchase(purchase)
+        when (billingResult.responseCode) {
+            BillingClient.BillingResponseCode.OK -> {
+                if (purchases.isNullOrEmpty()) {
+                    DiagnosticLogger.logBillingResult(
+                        action = "purchases_updated",
+                        outcome = "EMPTY_LIST"
+                    )
+                    return
+                }
+                DiagnosticLogger.logBillingResult(
+                    action = "purchases_updated",
+                    outcome = "OK",
+                    detail = "count=${purchases.size}"
+                )
+                for (purchase in purchases) {
+                    handlePurchase(purchase)
+                }
+            }
+
+            BillingClient.BillingResponseCode.USER_CANCELED -> {
+                DiagnosticLogger.logBillingResult(
+                    action = "purchases_updated",
+                    outcome = "USER_CANCELED"
+                )
+            }
+
+            else -> {
+                DiagnosticLogger.logBillingResult(
+                    action = "purchases_updated",
+                    outcome = "ERROR_${billingResult.responseCode}",
+                    detail = billingResult.debugMessage
+                )
             }
         }
     }
 
     private fun handlePurchase(purchase: Purchase) {
-        if (purchase.purchaseState == Purchase.PurchaseState.PURCHASED) {
-            if (!purchase.isAcknowledged) {
-                val acknowledgeParams = AcknowledgePurchaseParams.newBuilder()
-                    .setPurchaseToken(purchase.purchaseToken)
-                    .build()
-                billingClient.acknowledgePurchase(acknowledgeParams) { billingResult: BillingResult ->
-                    if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                        onPurchaseSuccess()
+        val productSummary = purchase.products.joinToString(",")
+        when (purchase.purchaseState) {
+            Purchase.PurchaseState.PURCHASED -> {
+                if (!purchase.isAcknowledged) {
+                    val acknowledgeParams = AcknowledgePurchaseParams.newBuilder()
+                        .setPurchaseToken(purchase.purchaseToken)
+                        .build()
+                    billingClient.acknowledgePurchase(acknowledgeParams) { billingResult: BillingResult ->
+                        if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                            DiagnosticLogger.logBillingResult(
+                                action = "acknowledge",
+                                outcome = "OK",
+                                detail = "products=$productSummary"
+                            )
+                            onPurchaseSuccess()
+                        } else {
+                            DiagnosticLogger.logBillingResult(
+                                action = "acknowledge",
+                                outcome = "ERROR_${billingResult.responseCode}",
+                                detail = "products=$productSummary, msg=${billingResult.debugMessage}"
+                            )
+                        }
                     }
+                } else {
+                    DiagnosticLogger.logBillingResult(
+                        action = "purchase",
+                        outcome = "ALREADY_ACKNOWLEDGED",
+                        detail = "products=$productSummary"
+                    )
+                    onPurchaseSuccess()
                 }
-            } else {
-                onPurchaseSuccess()
+            }
+
+            Purchase.PurchaseState.PENDING -> {
+                DiagnosticLogger.logBillingResult(
+                    action = "purchase",
+                    outcome = "PENDING",
+                    detail = "products=$productSummary"
+                )
+            }
+
+            else -> {
+                DiagnosticLogger.logBillingResult(
+                    action = "purchase",
+                    outcome = "STATE_${purchase.purchaseState}",
+                    detail = "products=$productSummary"
+                )
             }
         }
     }
@@ -112,8 +214,18 @@ class BillingManager(
                     purchase.products.contains("inbox_priorities_pro_lifetime") &&
                             purchase.purchaseState == Purchase.PurchaseState.PURCHASED
                 }
+                DiagnosticLogger.logBillingResult(
+                    action = "query_purchases",
+                    outcome = if (hasPurchased) "PRO_FOUND" else "NOT_FOUND",
+                    detail = "totalPurchases=${purchases.size}"
+                )
                 onChecked(hasPurchased)
             } else {
+                DiagnosticLogger.logBillingResult(
+                    action = "query_purchases",
+                    outcome = "ERROR_${billingResult.responseCode}",
+                    detail = billingResult.debugMessage
+                )
                 onChecked(false)
             }
         }
