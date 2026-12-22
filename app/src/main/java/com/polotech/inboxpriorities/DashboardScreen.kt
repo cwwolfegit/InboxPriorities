@@ -106,15 +106,16 @@ private fun sendDiagnosticReportToSupport(
 
 @Composable
 fun ProviderBadge(provider: AccountProvider) {
+    val scheme = MaterialTheme.colorScheme
     val isGmail = provider == AccountProvider.GMAIL
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = if (isGmail) Color(0xFFE8F5E9) else Color(0xFFE3F2FD)
+        color = if (isGmail) scheme.primaryContainer else scheme.secondaryContainer,
+        contentColor = if (isGmail) scheme.onPrimaryContainer else scheme.onSecondaryContainer
     ) {
         Text(
             text = if (isGmail) "✉️ Gmail" else "📧 Outlook",
             style = MaterialTheme.typography.labelSmall,
-            color = if (isGmail) Color(0xFF2E7D32) else Color(0xFF1565C0),
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -135,6 +136,7 @@ fun DashboardScreen(
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
+    val scheme = MaterialTheme.colorScheme
     val appVersionLabel = remember(context) { getAppVersionLabel(context) }
     val googleAuthHelper = remember { GoogleAuthHelper(context) }
     val isLoading by viewModel.isLoading.collectAsState()
@@ -285,12 +287,12 @@ fun DashboardScreen(
                 // Line 1: "INBOX PRIORITIES" inside a styled Surface matching priority counts
                 Surface(
                     shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.primary
+                    color = scheme.primary
                 ) {
                     Text(
                         text = "INBOX PRIORITIES",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = scheme.onPrimary,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.2.sp,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -329,7 +331,7 @@ fun DashboardScreen(
                             Icon(
                                 imageVector = Icons.Default.Refresh,
                                 contentDescription = "Refresh Dashboard",
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = scheme.primary
                             )
                         }
                     }
@@ -341,7 +343,8 @@ fun DashboardScreen(
         if (isPro && contactPriority.uppercase() != "NONE" && !hasContactsPermission) {
             item(key = "contacts_permission_notice") {
                 Surface(
-                    color = Color(0xFFFFF3E0),
+                    color = scheme.secondaryContainer,
+                    contentColor = scheme.onSecondaryContainer,
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -353,13 +356,11 @@ fun DashboardScreen(
                     ) {
                         Text(
                             text = "Contacts Permission Required",
-                            color = Color(0xFFE65100),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "Contacts priority is set to ${contactPriority.uppercase()}, but Contacts access is not granted.",
-                            color = Color(0xFF4E342E),
                             style = MaterialTheme.typography.bodySmall
                         )
                         Button(
@@ -416,16 +417,16 @@ fun DashboardScreen(
             item {
                 Card(
                     colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFFFCE4EC)
+                        containerColor = scheme.errorContainer,
+                        contentColor = scheme.onErrorContainer
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 4.dp)
                 ) {
                     Text(
-                        text = "No connected accounts. Please add an email account.",
+                        text = "No accounts configured. Please add an email account.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFF880E4F),
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -444,7 +445,7 @@ fun DashboardScreen(
                     Text(
                         text = "No accounts match \"$searchQuery\"",
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = scheme.onSurfaceVariant
                     )
                 }
             }
@@ -464,7 +465,7 @@ fun DashboardScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        containerColor = scheme.surfaceVariant.copy(alpha = 0.5f)
                     )
                 ) {
                     Column(
@@ -510,7 +511,8 @@ fun DashboardScreen(
 
                         if (showContactsPermissionError) {
                             Surface(
-                                color = Color(0xFFFFF3E0),
+                                color = scheme.secondaryContainer,
+                                contentColor = scheme.onSecondaryContainer,
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -522,13 +524,11 @@ fun DashboardScreen(
                                 ) {
                                     Text(
                                         text = "No Contacts Permission",
-                                        color = Color(0xFFE65100),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = "Grant Contacts permission above to prioritize emails from your contacts.",
-                                        color = Color(0xFF4E342E),
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
@@ -538,7 +538,8 @@ fun DashboardScreen(
                             var sentToSupport by remember(account.emailAddress, authNotice) { mutableStateOf(false) }
 
                             Surface(
-                                color = Color(0xFFFFF3E0),
+                                color = scheme.secondaryContainer,
+                                contentColor = scheme.onSecondaryContainer,
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -557,7 +558,6 @@ fun DashboardScreen(
                                     ) {
                                         Text(
                                             text = authNotice.title,
-                                            color = Color(0xFFE65100),
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.weight(1f)
@@ -565,20 +565,17 @@ fun DashboardScreen(
                                         Icon(
                                             imageVector = Icons.Default.Refresh,
                                             contentDescription = "Fix Authentication",
-                                            tint = Color(0xFFE65100),
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
 
                                     Text(
                                         text = authNotice.reason,
-                                        color = Color(0xFF4E342E),
                                         style = MaterialTheme.typography.bodySmall
                                     )
 
                                     Text(
                                         text = authNotice.howToFix,
-                                        color = Color(0xFFBF360C),
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Medium
                                     )
@@ -634,7 +631,8 @@ fun DashboardScreen(
                             }
                         } else if (errorText != null && !hasRawContactsPermissionError) {
                             Surface(
-                                color = Color(0xFFFFCDD2),
+                                color = scheme.errorContainer,
+                                contentColor = scheme.onErrorContainer,
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -649,14 +647,12 @@ fun DashboardScreen(
                                 ) {
                                     Text(
                                         text = "Tap to Sign-in!",
-                                        color = Color(0xFFB71C1C),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
                                         contentDescription = "Retry Sign-in",
-                                        tint = Color(0xFFB71C1C),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -690,7 +686,7 @@ fun DashboardScreen(
                             Text(
                                 text = if (account.nickname.isNotBlank()) account.emailAddress else "Email account",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = scheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
@@ -704,7 +700,7 @@ fun DashboardScreen(
                                 Icon(
                                     imageVector = Icons.Default.Menu,
                                     contentDescription = "Drag Handle",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                    tint = scheme.onSurfaceVariant.copy(alpha = 0.6f),
                                     modifier = Modifier.size(20.dp)
                                 )
 
@@ -721,7 +717,7 @@ fun DashboardScreen(
                                         enabled = index > 0,
                                         modifier = Modifier.size(24.dp)
                                     ) {
-                                        Text("▲", fontSize = 12.sp, color = if (index > 0) MaterialTheme.colorScheme.primary else Color.Gray)
+                                        Text("▲", fontSize = 12.sp, color = if (index > 0) scheme.primary else Color.Gray)
                                     }
                                     IconButton(
                                         onClick = {
@@ -735,7 +731,7 @@ fun DashboardScreen(
                                         enabled = index < accounts.size - 1,
                                         modifier = Modifier.size(24.dp)
                                     ) {
-                                        Text("▼", fontSize = 12.sp, color = if (index < accounts.size - 1) MaterialTheme.colorScheme.primary else Color.Gray)
+                                        Text("▼", fontSize = 12.sp, color = if (index < accounts.size - 1) scheme.primary else Color.Gray)
                                     }
                                 }
                             }
@@ -751,9 +747,9 @@ fun DashboardScreen(
                             Surface(
                                 shape = MaterialTheme.shapes.small,
                                 color = if (hasPriority) {
-                                    MaterialTheme.colorScheme.primary
+                                    scheme.primary
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                    scheme.surfaceContainerHigh
                                 },
                                 modifier = Modifier.then(
                                     if (hasPriority) {
@@ -776,9 +772,9 @@ fun DashboardScreen(
                                 Text(
                                     text = badgeText,
                                     color = if (hasPriority) {
-                                        MaterialTheme.colorScheme.onPrimary
+                                        scheme.onPrimary
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        scheme.onSurfaceVariant
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
@@ -803,7 +799,7 @@ fun DashboardScreen(
                                         text = if (isExpanded) "▲" else "▼",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = scheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -823,19 +819,19 @@ fun DashboardScreen(
                                 Text(
                                     text = "$accountUnreadToday today ·",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = scheme.onSurfaceVariant
                                 )
                                 if (isLoading) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(12.dp),
                                         strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = scheme.onSurfaceVariant
                                     )
                                 } else {
                                     Text(
                                         text = "$trueAccountTotal total unread",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = scheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -847,7 +843,7 @@ fun DashboardScreen(
                                 Icon(
                                     imageVector = Icons.Default.Email,
                                     contentDescription = "Open Email Inbox",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = scheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -916,7 +912,8 @@ fun DashboardScreen(
             item {
                 Card(
                     colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFFFCE4EC)
+                        containerColor = scheme.errorContainer,
+                        contentColor = scheme.onErrorContainer
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -925,7 +922,6 @@ fun DashboardScreen(
                     Text(
                         text = "No active priority rules. Please add or enable priority rule(s).",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFF880E4F),
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -939,12 +935,13 @@ fun DashboardScreen(
 
 @Composable
 fun EmailCard(email: Email, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            containerColor = scheme.surfaceVariant.copy(alpha = 0.5f)
         )
     ) {
         Column(
@@ -961,14 +958,14 @@ fun EmailCard(email: Email, onClick: () -> Unit) {
                 Text(
                     text = email.subject,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = scheme.onSurfaceVariant
                 )
             }
 
             Text(
                 text = email.body,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = scheme.onSurfaceVariant
             )
 
             Row(
@@ -981,7 +978,7 @@ fun EmailCard(email: Email, onClick: () -> Unit) {
                 Icon(
                     imageVector = Icons.Default.Email,
                     contentDescription = "Email Icon",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = scheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
 

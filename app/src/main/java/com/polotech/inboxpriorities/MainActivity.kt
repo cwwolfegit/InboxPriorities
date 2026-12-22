@@ -1,8 +1,13 @@
 package com.polotech.inboxpriorities
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -15,12 +20,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.polotech.inboxpriorities.ui.theme.InboxPrioritiesTheme
-
-import android.content.Intent
-import android.net.Uri
-import android.content.ActivityNotFoundException
-import android.widget.Toast
-
 import kotlinx.coroutines.launch
 
 enum class AppTab {
@@ -51,6 +50,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         println("DEBUG_START: Entering onCreate()")
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         // Intercept redirect if app was launched via the OAuth intent

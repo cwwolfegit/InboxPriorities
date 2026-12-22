@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -92,11 +91,12 @@ fun RuleItemCard(
 
 @Composable
 fun PriorityBadge(priorityLevel: PriorityLevel) {
+    val scheme = MaterialTheme.colorScheme
     val (backgroundColor, contentColor) = when (priorityLevel) {
-        PriorityLevel.HIGH -> Color(0xFFFFEBEE) to Color(0xFFC62828)
-        PriorityLevel.MEDIUM -> Color(0xFFFFF3E0) to Color(0xFFEF6C00)
-        PriorityLevel.LOW -> Color(0xFFE3F2FD) to Color(0xFF1976D2) // Updated to match dialog blue
-        PriorityLevel.NONE -> Color(0xFFF5F5F5) to Color(0xFF616161)
+        PriorityLevel.HIGH -> scheme.errorContainer to scheme.onErrorContainer
+        PriorityLevel.MEDIUM -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+        PriorityLevel.LOW -> scheme.secondaryContainer to scheme.onSecondaryContainer
+        PriorityLevel.NONE -> scheme.surfaceVariant to scheme.onSurfaceVariant
     }
 
     Surface(

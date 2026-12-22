@@ -3,10 +3,9 @@ package com.polotech.inboxpriorities
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -16,6 +15,8 @@ fun AddEditRuleDialog(
     onDismissRequest: () -> Unit,
     onSaveRule: (name: String, pattern: String, ruleType: RuleType, priorityLevel: PriorityLevel) -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
+
     var name by remember { mutableStateOf(ruleToEdit?.name ?: "") }
     var matchPattern by remember { mutableStateOf(ruleToEdit?.matchPattern ?: "") }
     var selectedRuleType by remember { mutableStateOf(ruleToEdit?.ruleType ?: RuleType.SENDER_CONTAINS) }
@@ -37,7 +38,7 @@ fun AddEditRuleDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Rule Type Selector (Moved to top)
+                // Rule Type Selector
                 Text(
                     text = "Rule Type",
                     style = MaterialTheme.typography.labelLarge
@@ -56,7 +57,7 @@ fun AddEditRuleDialog(
                     )
                 }
 
-                // Match Pattern Field (Streamlined label without rigid examples)
+                // Match Pattern Field
                 OutlinedTextField(
                     value = matchPattern,
                     onValueChange = { matchPattern = it },
@@ -74,7 +75,7 @@ fun AddEditRuleDialog(
                 errorMessage?.let { error ->
                     Text(
                         text = error,
-                        color = MaterialTheme.colorScheme.error,
+                        color = scheme.error,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
@@ -94,17 +95,11 @@ fun AddEditRuleDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             rowLevels.forEach { level ->
-                                val textColor = when (level) {
-                                    PriorityLevel.HIGH -> Color(0xFFC62828)
-                                    PriorityLevel.MEDIUM -> Color(0xFFEF6C00)
-                                    PriorityLevel.LOW -> Color(0xFF1976D2) // Blue
-                                    PriorityLevel.NONE -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                                val containerColor = when (level) {
-                                    PriorityLevel.HIGH -> MaterialTheme.colorScheme.errorContainer
-                                    PriorityLevel.MEDIUM -> Color(0xFFFFFE0B2)
-                                    PriorityLevel.LOW -> Color(0xFFE3F2FD) // Light blue container
-                                    PriorityLevel.NONE -> MaterialTheme.colorScheme.surfaceVariant
+                                val (containerColor, contentColor) = when (level) {
+                                    PriorityLevel.HIGH -> scheme.errorContainer to scheme.onErrorContainer
+                                    PriorityLevel.MEDIUM -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+                                    PriorityLevel.LOW -> scheme.secondaryContainer to scheme.onSecondaryContainer
+                                    PriorityLevel.NONE -> scheme.surfaceVariant to scheme.onSurfaceVariant
                                 }
 
                                 FilterChip(
@@ -112,8 +107,8 @@ fun AddEditRuleDialog(
                                     onClick = { selectedPriority = level },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = containerColor,
-                                        selectedLabelColor = textColor,
-                                        selectedLeadingIconColor = textColor
+                                        selectedLabelColor = contentColor,
+                                        selectedLeadingIconColor = contentColor
                                     ),
                                     label = {
                                         Box(
@@ -122,7 +117,7 @@ fun AddEditRuleDialog(
                                         ) {
                                             Text(
                                                 text = level.name,
-                                                color = if (selectedPriority == level) textColor else MaterialTheme.colorScheme.onSurface
+                                                color = if (selectedPriority == level) contentColor else scheme.onSurface
                                             )
                                         }
                                     },

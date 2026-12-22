@@ -2,7 +2,6 @@ package com.polotech.inboxpriorities
 
 import android.app.Activity
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,6 +36,7 @@ fun RulesScreen(
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
+    val colorScheme = MaterialTheme.colorScheme
 
     var showAddDialog by remember { mutableStateOf(false) }
     var ruleToEdit by remember { mutableStateOf<PriorityRule?>(null) }
@@ -45,7 +44,6 @@ fun RulesScreen(
     var searchQuery by remember { mutableStateOf("") }
     var contactDropdownExpanded by remember { mutableStateOf(false) }
 
-    // Collect Pro status and price from the BillingViewModel
     val isPro by billingViewModel.isProUnlocked.collectAsState()
 
     val activeRulesCount = rules.count { it.isEnabled }
@@ -54,22 +52,13 @@ fun RulesScreen(
 
     val priorities = listOf("NONE", "LOW", "MEDIUM", "HIGH")
 
-    // Color mapping for the global contact priority button
-    val priorityColor = when (currentContactPriority.uppercase()) {
-        "HIGH" -> Color(0xFFC62828)
-        "MEDIUM" -> Color(0xFFEF6C00)
-        "LOW" -> Color(0xFF1976D2)
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    val (priorityContainerColor, priorityColor) = when (currentContactPriority.uppercase()) {
+        "HIGH" -> colorScheme.errorContainer to colorScheme.onErrorContainer
+        "MEDIUM" -> colorScheme.tertiaryContainer to colorScheme.onTertiaryContainer
+        "LOW" -> colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
+        else -> colorScheme.surfaceVariant to colorScheme.onSurfaceVariant
     }
 
-    val priorityContainerColor = when (currentContactPriority.uppercase()) {
-        "HIGH" -> MaterialTheme.colorScheme.errorContainer
-        "MEDIUM" -> Color(0xFFFFE0B2)
-        "LOW" -> Color(0xFFE3F2FD)
-        else -> MaterialTheme.colorScheme.surfaceVariant
-    }
-
-    // Filter rules based on searchQuery matching rule name or match pattern
     val filteredRules = remember(rules, searchQuery) {
         if (searchQuery.isBlank()) {
             rules
@@ -81,7 +70,6 @@ fun RulesScreen(
         }
     }
 
-    // Sort filtered rules safely outside of any composable capture issues
     val sortedRules = remember(filteredRules) {
         filteredRules.sortedWith(
             compareByDescending<PriorityRule> { it.isEnabled }
@@ -116,7 +104,6 @@ fun RulesScreen(
                                 fontWeight = FontWeight.Bold
                             )
 
-                            // Interactive Tier Badge Button next to Title
                             TierBadge(
                                 isPro = isPro,
                                 activity = activity,
@@ -159,7 +146,7 @@ fun RulesScreen(
                                 text = if (isPro) "Applies fallback priority to incoming emails from your device contacts."
                                 else "Requires Pro Tier to customize (Locked to NONE).",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(12.dp))
 
@@ -178,13 +165,13 @@ fun RulesScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = priorityContainerColor
+                                        containerColor = priorityContainerColor,
+                                        contentColor = priorityColor
                                     ),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
                                     Text(
                                         text = "Priority Level: $currentContactPriority ${if (!isPro) "🔒" else ""}",
-                                        color = priorityColor,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -222,21 +209,25 @@ fun RulesScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Active Count Badge
+                            val (badgeContainer, badgeContent) = if (isPro) {
+                                colorScheme.primaryContainer to colorScheme.onPrimaryContainer
+                            } else {
+                                colorScheme.errorContainer to colorScheme.onErrorContainer
+                            }
+
                             Surface(
-                                color = if (isPro) Color(0xFFE8F5E9) else MaterialTheme.colorScheme.errorContainer,
+                                color = badgeContainer,
+                                contentColor = badgeContent,
                                 shape = MaterialTheme.shapes.extraLarge
                             ) {
                                 Text(
                                     text = "$activeRulesCount / $totalRulesCount Active Rules",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isPro) Color(0xFF2E7D32) else Color(0xFF8E0000),
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
 
-                            // High-visibility "+ Add Rule" Button
                             Button(
                                 onClick = {
                                     if (!isLimitReached) {
@@ -253,12 +244,11 @@ fun RulesScreen(
                             }
                         }
 
-                        // Free tier limit warning on a separate line below
                         if (isLimitReached) {
                             Text(
                                 text = "Free tier limit of $freeRuleLimit rule reached. Unlock Pro to add more.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
+                                color = colorScheme.error
                             )
                         }
                     }
@@ -307,13 +297,13 @@ fun RulesScreen(
                                 Text(
                                     text = "No custom priority rules.",
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = colorScheme.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = "Tap '+ Add Rule' above to add one!",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -329,7 +319,7 @@ fun RulesScreen(
                             Text(
                                 text = "No rules match \"$searchQuery\"",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -349,7 +339,6 @@ fun RulesScreen(
             }
         }
 
-        // Show Dialog when user taps "+ Add Rule"
         if (showAddDialog) {
             AddEditRuleDialog(
                 errorMessage = ruleError,
@@ -366,7 +355,6 @@ fun RulesScreen(
             )
         }
 
-        // Show Dialog when user taps Edit (✏️) on a card
         ruleToEdit?.let { targetRule ->
             AddEditRuleDialog(
                 ruleToEdit = targetRule,
@@ -391,7 +379,6 @@ fun RulesScreen(
         }
     }
 
-    // Shows the dialog whenever ruleToDelete is non-null
     ruleToDelete?.let { rule ->
         DeleteRuleConfirmationDialog(
             rule = rule,
@@ -413,29 +400,23 @@ fun RuleItemCard(
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     val ruleTypeLabel = when (rule.ruleType) {
         RuleType.SENDER_CONTAINS -> "Sender contains"
         RuleType.SUBJECT_CONTAINS -> "Subject contains"
     }
 
-    val priorityColor = when (rule.priorityLevel) {
-        PriorityLevel.HIGH -> Color(0xFFC62828)
-        PriorityLevel.MEDIUM -> Color(0xFFEF6C00)
-        PriorityLevel.LOW -> Color(0xFF1976D2)
-        PriorityLevel.NONE -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    val priorityContainerColor = when (rule.priorityLevel) {
-        PriorityLevel.HIGH -> MaterialTheme.colorScheme.errorContainer
-        PriorityLevel.MEDIUM -> Color(0xFFFFE0B2)
-        PriorityLevel.LOW -> Color(0xFFE3F2FD)
-        PriorityLevel.NONE -> MaterialTheme.colorScheme.surfaceVariant
+    val (priorityContainerColor, priorityColor) = when (rule.priorityLevel) {
+        PriorityLevel.HIGH -> colorScheme.errorContainer to colorScheme.onErrorContainer
+        PriorityLevel.MEDIUM -> colorScheme.tertiaryContainer to colorScheme.onTertiaryContainer
+        PriorityLevel.LOW -> colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
+        PriorityLevel.NONE -> colorScheme.surfaceVariant to colorScheme.onSurfaceVariant
     }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            containerColor = colorScheme.surfaceVariant.copy(alpha = 0.5f)
         )
     ) {
         Column(
@@ -444,36 +425,32 @@ fun RuleItemCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Line 1: Rule Name
             Text(
                 text = rule.name,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
 
-            // Line 2: Rule Type (e.g., "Sender contains")
             Text(
                 text = ruleTypeLabel,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = colorScheme.onSurfaceVariant
             )
 
-            // Line 3: Match Pattern (e.g., "cwwxyz123@gmail.com")
             Text(
                 text = "\"${rule.matchPattern}\"",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = colorScheme.onSurface
             )
 
-            // Line 4: Priority Level Badge (e.g., "HIGH")
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = priorityContainerColor
+                color = priorityContainerColor,
+                contentColor = priorityColor
             ) {
                 Text(
                     text = rule.priorityLevel.name,
-                    color = priorityColor,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -482,7 +459,6 @@ fun RuleItemCard(
 
             Spacer(modifier = Modifier.height(2.dp))
 
-            // Line 5: All Icons (Edit, Delete, Switch)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
