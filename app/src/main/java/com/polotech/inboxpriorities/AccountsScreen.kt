@@ -1,10 +1,10 @@
 package com.polotech.inboxpriorities
 
 import android.app.Activity
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,6 +22,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.credentials.exceptions.NoCredentialException
+import com.polotech.inboxpriorities.utils.openEmailInbox
 import kotlinx.coroutines.launch
 
 @Composable
@@ -58,27 +60,141 @@ fun AccountsScreen(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            android.util.Log.d("Debug_Auth", "Consent resolution flow returned RESULT_OK. Extracting authorization result...")
+            DiagnosticLogger.logAuthEvent(
+                provider = "gmail",
+                account = pendingEmail,
+                step = "resolution",
+                outcome = "RESULT_OK"
+            )
             try {
                 val authorizationResult = authHelper.authClient.getAuthorizationResultFromIntent(result.data!!)
                 val accessToken = authorizationResult.accessToken
 
                 if (!accessToken.isNullOrEmpty()) {
-                    android.util.Log.d("Debug_Auth", "Successfully obtained Gmail OAuth Access Token post-resolution")
+                    DiagnosticLogger.logAuthEvent(
+                        provider = "gmail",
+                        account = pendingEmail,
+                        step = "resolution",
+                        outcome = "SUCCESS",
+                        detail = "Obtained Gmail OAuth token post-resolution"
+                    )
                     viewModel.cacheGoogleToken(pendingEmail, accessToken)
 
                     val finalNickname = pendingNickname.ifBlank { pendingEmail }
                     onAddAccount(pendingEmail, finalNickname, pendingProvider)
                     viewModel.loadAllDefinedAccounts(context)
                 } else {
-                    android.util.Log.e("Debug_Auth", "Post-resolution authorization result still has null/empty access token")
+                    DiagnosticLogger.logAuthEvent(
+                        provider = "gmail",
+                        account = pendingEmail,
+                        step = "resolution",
+                        outcome = "FAILED",
+                        detail = "Post-resolution authorization returned null/empty access token"
+                    )
+                    Toast.makeText(context, "Gmail sign-in did not return a token.", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
-                android.util.Log.e("Debug_Auth", "Failed to retrieve authorization result from intent after resolution", e)
+                DiagnosticLogger.logAuthEvent(
+                    provider = "gmail",
+                    account = pendingEmail,
+                    step = "resolution",
+                    outcome = "FAILED",
+                    detail = "Post-resolution intent parse failed: ${e.message}",
+                    throwable = e
+                )
+                Toast.makeText(context, "Gmail sign-in failed after consent.", Toast.LENGTH_LONG).show()
             }
         } else {
-            android.util.Log.d("Debug_Auth", "User cancelled or failed consent resolution flow.")
+            DiagnosticLogger.logAuthEvent(
+                provider = "gmail",
+                account = pendingEmail,
+                step = "resolution",
+                outcome = "CANCELLED",
+                detail = "code=${result.resultCode}"
+            )
+            Toast.makeText(context, "Gmail sign-in was cancelled.", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    val startGmailAuthorization: (String, String, AccountProvider) -> Unit = { targetEmail, targetNickname, provider ->
+        pendingEmail = targetEmail
+        pendingNickname = targetNickname
+        pendingProvider = provider
+
+        DiagnosticLogger.logAuthEvent(
+            provider = "gmail",
+            account = targetEmail,
+            step = "authorize",
+            outcome = "STARTED",
+            detail = "Requesting OAuth authorization"
+        )
+
+        val authRequest = authHelper.createAuthorizationRequest(targetEmail)
+        authHelper.authClient.authorize(authRequest)
+            .addOnSuccessListener { authorizationResult ->
+                if (authorizationResult.hasResolution() && authorizationResult.pendingIntent != null) {
+                    DiagnosticLogger.logAuthEvent(
+                        provider = "gmail",
+                        account = targetEmail,
+                        step = "authorize",
+                        outcome = "RESOLUTION_REQUIRED"
+                    )
+                    try {
+                        val intentSenderRequest = IntentSenderRequest.Builder(
+                            authorizationResult.pendingIntent!!.intentSender
+                        ).build()
+                        resolutionLauncher.launch(intentSenderRequest)
+                    } catch (e: Exception) {
+                        DiagnosticLogger.logAuthEvent(
+                            provider = "gmail",
+                            account = targetEmail,
+                            step = "resolution_launch",
+                            outcome = "FAILED",
+                            detail = e.message,
+                            throwable = e
+                        )
+                        Toast.makeText(context, "Could not open Google consent prompt.", Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    val accessToken = authorizationResult.accessToken
+                    if (!accessToken.isNullOrEmpty()) {
+                        DiagnosticLogger.logAuthEvent(
+                            provider = "gmail",
+                            account = targetEmail,
+                            step = "authorize",
+                            outcome = "SUCCESS"
+                        )
+                        viewModel.cacheGoogleToken(targetEmail, accessToken)
+                        val finalNickname = targetNickname.ifBlank { targetEmail }
+                        onAddAccount(targetEmail, finalNickname, provider)
+                        viewModel.loadAllDefinedAccounts(context)
+                    } else {
+                        DiagnosticLogger.logAuthEvent(
+                            provider = "gmail",
+                            account = targetEmail,
+                            step = "authorize",
+                            outcome = "FAILED",
+                            detail = "Returned null/empty accessToken without resolution"
+                        )
+                        Toast.makeText(context, "Gmail authorization returned no token.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            .addOnFailureListener { e ->
+                DiagnosticLogger.logAuthEvent(
+                    provider = "gmail",
+                    account = targetEmail,
+                    step = "authorize",
+                    outcome = "FAILED",
+                    detail = e.message,
+                    throwable = e
+                )
+                Toast.makeText(
+                    context,
+                    "Gmail authorization failed: ${e.message ?: e.javaClass.simpleName}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
     }
 
     val maxAccounts = 1
@@ -238,7 +354,8 @@ fun AccountsScreen(
                 AccountManagementCard(
                     account = account,
                     onEdit = { accountToEdit = account },
-                    onRemove = { accountToDelete = account }
+                    onRemove = { accountToDelete = account },
+                    onOpenInbox = { openEmailInbox(context, account.emailAddress) }
                 )
             }
         }
@@ -255,9 +372,15 @@ fun AccountsScreen(
                 showAddDialog = false
             },
             onSaveAccount = { email, nickname, provider ->
-                val isDuplicate = accounts.any { it.emailAddress.equals(email.trim(), ignoreCase = true) }
+                val trimmedEmail = email.trim()
+                val isDuplicate = accounts.any { it.emailAddress.equals(trimmedEmail, ignoreCase = true) }
                 if (isDuplicate) {
-                    viewModel.addAccount(email, nickname, provider) // triggers duplicate error state
+                    DiagnosticLogger.logAccountAction(
+                        action = "add_duplicate",
+                        account = trimmedEmail,
+                        outcome = "BLOCKED"
+                    )
+                    viewModel.addAccount(email, nickname, provider)
                     return@AddEditAccountDialog
                 }
 
@@ -265,15 +388,26 @@ fun AccountsScreen(
                 showAddDialog = false
 
                 if (provider == AccountProvider.OUTLOOK) {
-                    val finalNickname = nickname.ifBlank { email }
-                    onAddAccount(email, finalNickname, provider)
+                    DiagnosticLogger.logAuthEvent(
+                        provider = "outlook",
+                        account = trimmedEmail,
+                        step = "start_login",
+                        outcome = "STARTED"
+                    )
+                    val finalNickname = nickname.ifBlank { trimmedEmail }
+                    onAddAccount(trimmedEmail, finalNickname, provider)
                     viewModel.loadAllDefinedAccounts(context)
                     MicrosoftAuthHelper.startLogin(context)
                 } else {
-                    // For Gmail: Check duplicate first, then authenticate
+                    DiagnosticLogger.logAuthEvent(
+                        provider = "gmail",
+                        account = trimmedEmail,
+                        step = "credential_manager",
+                        outcome = "STARTED"
+                    )
                     coroutineScope.launch {
                         try {
-                            var targetEmail = email
+                            var targetEmail = trimmedEmail
                             var targetNickname = nickname
 
                             val request = authHelper.createCredentialRequest()
@@ -283,42 +417,57 @@ fun AccountsScreen(
                             if (credential is androidx.credentials.CustomCredential &&
                                 credential.type == com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
                             ) {
-                                val googleIdTokenCredential = com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(credential.data)
+                                val googleIdTokenCredential =
+                                    com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(credential.data)
                                 targetEmail = googleIdTokenCredential.id
                                 val userDisplayName = googleIdTokenCredential.displayName ?: "Gmail Account"
                                 if (targetNickname.isBlank()) {
                                     targetNickname = userDisplayName
                                 }
 
-                                pendingEmail = targetEmail
-                                pendingNickname = targetNickname
-                                pendingProvider = provider
-
-                                val authRequest = authHelper.createAuthorizationRequest(targetEmail)
-                                authHelper.authClient.authorize(authRequest)
-                                    .addOnSuccessListener { authorizationResult ->
-                                        if (authorizationResult.hasResolution() && authorizationResult.pendingIntent != null) {
-                                            try {
-                                                val intentSenderRequest = IntentSenderRequest.Builder(
-                                                    authorizationResult.pendingIntent!!.intentSender
-                                                ).build()
-                                                resolutionLauncher.launch(intentSenderRequest)
-                                            } catch (e: Exception) {
-                                                e.printStackTrace()
-                                            }
-                                        } else {
-                                            val accessToken = authorizationResult.accessToken
-                                            if (!accessToken.isNullOrEmpty()) {
-                                                viewModel.cacheGoogleToken(targetEmail, accessToken)
-                                                val finalNickname = targetNickname.ifBlank { targetEmail }
-                                                onAddAccount(targetEmail, finalNickname, provider)
-                                                viewModel.loadAllDefinedAccounts(context)
-                                            }
-                                        }
-                                    }
+                                startGmailAuthorization(targetEmail, targetNickname, provider)
+                            } else {
+                                DiagnosticLogger.logAuthEvent(
+                                    provider = "gmail",
+                                    account = trimmedEmail,
+                                    step = "credential_manager",
+                                    outcome = "FAILED",
+                                    detail = "Unexpected credential type: ${credential::class.java.name}"
+                                )
+                                Toast.makeText(context, "Unexpected Google sign-in credential.", Toast.LENGTH_LONG).show()
+                            }
+                        } catch (e: NoCredentialException) {
+                            DiagnosticLogger.logAuthEvent(
+                                provider = "gmail",
+                                account = trimmedEmail,
+                                step = "credential_manager",
+                                outcome = "NO_CREDENTIAL_FALLBACK",
+                                detail = e.message,
+                                throwable = e
+                            )
+                            if (trimmedEmail.isNotBlank()) {
+                                startGmailAuthorization(trimmedEmail, nickname, provider)
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "No Google credentials found. Enter an email address to continue.",
+                                    Toast.LENGTH_LONG
+                                ).show()
                             }
                         } catch (e: Exception) {
-                            e.printStackTrace()
+                            DiagnosticLogger.logAuthEvent(
+                                provider = "gmail",
+                                account = trimmedEmail,
+                                step = "credential_manager",
+                                outcome = "FAILED",
+                                detail = e.message,
+                                throwable = e
+                            )
+                            Toast.makeText(
+                                context,
+                                "Google sign-in failed: ${e.message ?: e.javaClass.simpleName}",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                     }
                 }
@@ -383,7 +532,8 @@ fun AccountsScreen(
 fun AccountManagementCard(
     account: EmailAccount,
     onEdit: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onOpenInbox: () -> Unit
 ) {
     val displayName = account.nickname.ifBlank { account.emailAddress }
 
@@ -399,23 +549,14 @@ fun AccountManagementCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Line 1: Account Name/Nickname + Shared Provider Badge
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-
-                ProviderBadge(provider = account.provider)
-            }
+            // Line 1: Account Name/Nickname
+            Text(
+                text = displayName,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
 
             // Line 2: Email Address (or fallback label when nickname is blank)
             Text(
@@ -426,25 +567,34 @@ fun AccountManagementCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            // Line 3: Edit and Delete Icons
+            // Line 3: Edit/Delete Icons on Left, Clickable Provider Badge on Right
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Start,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = onEdit,
-                    modifier = Modifier.size(36.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("✏️", fontSize = 18.sp)
+                    IconButton(
+                        onClick = onEdit,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Text("✏️", fontSize = 18.sp)
+                    }
+                    IconButton(
+                        onClick = onRemove,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Text("🗑️", fontSize = 18.sp)
+                    }
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                IconButton(
-                    onClick = onRemove,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Text("🗑️", fontSize = 18.sp)
-                }
+
+                ProviderBadge(
+                    provider = account.provider,
+                    onClick = onOpenInbox
+                )
             }
         }
     }

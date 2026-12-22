@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Menu
@@ -105,21 +106,39 @@ private fun sendDiagnosticReportToSupport(
 }
 
 @Composable
-fun ProviderBadge(provider: AccountProvider) {
+fun ProviderBadge(
+    provider: AccountProvider,
+    onClick: (() -> Unit)? = null
+) {
     val scheme = MaterialTheme.colorScheme
     val isGmail = provider == AccountProvider.GMAIL
+    val label = if (isGmail) "✉️ Gmail" else "📧 Outlook"
+
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = if (isGmail) scheme.primaryContainer else scheme.secondaryContainer,
-        contentColor = if (isGmail) scheme.onPrimaryContainer else scheme.onSecondaryContainer
+        contentColor = if (isGmail) scheme.onPrimaryContainer else scheme.onSecondaryContainer,
+        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     ) {
-        Text(
-            text = if (isGmail) "✉️ Gmail" else "📧 Outlook",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            if (onClick != null) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                    contentDescription = "Open $label inbox",
+                    modifier = Modifier.size(12.dp)
+                )
+            }
+        }
     }
 }
 
@@ -284,7 +303,6 @@ fun DashboardScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // Line 1: "INBOX PRIORITIES" inside a styled Surface matching priority counts
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = scheme.primary
@@ -299,14 +317,13 @@ fun DashboardScreen(
                     )
                 }
 
-                // Line 2: "Free Tier" badge
                 TierBadge(
                     isPro = isPro,
                     activity = activity,
                     screen = "dashboard",
                     onUpgradeClick = { act -> billingViewModel.buyPro(act) }
                 )
-                // Line 3: "Dashboard" on left, Refresh icon on right
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -659,23 +676,14 @@ fun DashboardScreen(
                             }
                         }
 
-                        // Line 1: Account Name/Nickname + Provider Badge
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = titleText,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-
-                            ProviderBadge(provider = account.provider)
-                        }
+                        // Line 1: Account Name/Nickname
+                        Text(
+                            text = titleText,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
 
                         // Line 2: Email Address + Reorder Controls
                         Row(
@@ -692,7 +700,6 @@ fun DashboardScreen(
                                 modifier = Modifier.weight(1f)
                             )
 
-                            // Reordering controls (Move Up / Move Down with a Drag Handle)
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -737,6 +744,7 @@ fun DashboardScreen(
                             }
                         }
 
+                        // Line 3: Priority Badge + Expand Toggle
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -805,6 +813,7 @@ fun DashboardScreen(
                             }
                         }
 
+                        // Line 4: Unread Counts on Left + Clickable Provider Badge on Right
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -836,17 +845,10 @@ fun DashboardScreen(
                                 }
                             }
 
-                            IconButton(
-                                onClick = { openEmailInbox(context, account.emailAddress) },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Email,
-                                    contentDescription = "Open Email Inbox",
-                                    tint = scheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            ProviderBadge(
+                                provider = account.provider,
+                                onClick = { openEmailInbox(context, account.emailAddress) }
+                            )
                         }
 
                         if (isExpanded && accountEmails.isNotEmpty()) {

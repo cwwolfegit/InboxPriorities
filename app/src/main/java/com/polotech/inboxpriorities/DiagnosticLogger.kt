@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.util.Log
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -24,8 +25,14 @@ data class DiagnosticEvent(
 
 object DiagnosticLogger {
     private const val MAX_EVENTS = 30
+    private const val LOG_TAG = "InboxPrioritiesDiag"
     private val events = ArrayDeque<DiagnosticEvent>()
     private val timeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+
+    // Add known R8-minified names -> readable class names here as you spot them in logs.
+    private val minifiedNameMap: Map<String, String> = mapOf(
+        // "mg" to "AuthExpiredException"
+    )
 
     fun logUpgradeToProClicked(screen: String) {
         record(
@@ -55,6 +62,62 @@ object DiagnosticLogger {
         )
     }
 
+    fun logAuthEvent(
+        provider: String,
+        account: String,
+        step: String,
+        outcome: String,
+        detail: String? = null,
+        throwable: Throwable? = null
+    ) {
+        val safeAccount = account.ifBlank { "unknown" }
+        val message = buildString {
+            append("provider=$provider, step=$step, outcome=$outcome")
+            if (!detail.isNullOrBlank()) {
+                append(", detail=$detail")
+            }
+        }
+        val errorType = when {
+            throwable != null -> formatErrorType(throwable)
+            outcome.startsWith("ERROR") || outcome == "FAILED" -> "AUTH_ERROR"
+            outcome == "CANCELLED" -> "CANCELLED"
+            else -> "INFO"
+        }
+        record(
+            account = safeAccount,
+            operation = "auth_$step",
+            errorType = errorType,
+            message = message
+        )
+    }
+
+    fun logAccountAction(
+        action: String,
+        account: String,
+        outcome: String,
+        detail: String? = null,
+        throwable: Throwable? = null
+    ) {
+        val safeAccount = account.ifBlank { "unknown" }
+        val message = buildString {
+            append("action=$action, outcome=$outcome")
+            if (!detail.isNullOrBlank()) {
+                append(", detail=$detail")
+            }
+        }
+        val errorType = when {
+            throwable != null -> formatErrorType(throwable)
+            outcome.startsWith("ERROR") || outcome == "FAILED" -> "CRUD_ERROR"
+            else -> "INFO"
+        }
+        record(
+            account = safeAccount,
+            operation = "account_$action",
+            errorType = errorType,
+            message = message
+        )
+    }
+
     // Maps runtime exception types to readable names so R8-minified class names
     // (such as "mg") are still identifiable in diagnostic reports.
     fun formatErrorType(throwable: Throwable): String {
@@ -67,8 +130,10 @@ object DiagnosticLogger {
             is IOException -> "IOException"
             else -> {
                 val rawName = throwable.javaClass.simpleName
+                val mappedName = minifiedNameMap[rawName]
                 val cause = throwable.cause
                 when {
+                    mappedName != null -> mappedName
                     rawName.isBlank() -> "AnonymousException"
                     rawName.length <= 2 && cause != null -> formatErrorType(cause)
                     else -> rawName
@@ -76,10 +141,6 @@ object DiagnosticLogger {
             }
         }
     }
-    // Add known R8-minified names -> readable class names here as you spot them in logs.
-    private val minifiedNameMap: Map<String, String> = mapOf(
-        // "mg" to "AuthExpiredException"
-    )
 
     @Synchronized
     fun record(
@@ -88,18 +149,25 @@ object DiagnosticLogger {
         errorType: String,
         message: String
     ) {
+        val timestamp = LocalDateTime.now().format(timeFormatter)
         if (events.size >= MAX_EVENTS) {
             events.removeFirst()
         }
-        events.addLast(
-            DiagnosticEvent(
-                timestamp = LocalDateTime.now().format(timeFormatter),
-                account = account,
-                operation = operation,
-                errorType = errorType,
-                message = message
-            )
+        val event = DiagnosticEvent(
+            timestamp = timestamp,
+            account = account,
+            operation = operation,
+            errorType = errorType,
+            message = message
         )
+        events.addLast(event)
+
+        val logLine = "[$timestamp] $account | $operation | $errorType: $message"
+        if (errorType == "INFO") {
+            Log.d(LOG_TAG, logLine)
+        } else {
+            Log.w(LOG_TAG, logLine)
+        }
     }
 
     // Optional overload so callers with a Throwable can pass it directly
@@ -109,12 +177,19 @@ object DiagnosticLogger {
         throwable: Throwable,
         message: String
     ) {
+        val detail = throwable.message?.takeIf { it.isNotBlank() }
+        val fullMessage = if (detail != null) "$message ($detail)" else message
         record(
             account = account,
             operation = operation,
             errorType = formatErrorType(throwable),
-            message = message
+            message = fullMessage
         )
+    }
+
+    @Synchronized
+    fun clearEvents() {
+        events.clear()
     }
 
     fun getAppVersionLabel(context: Context): String {
