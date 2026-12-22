@@ -136,7 +136,7 @@ fun AccountsScreen(
                     shape = MaterialTheme.shapes.extraLarge
                 ) {
                     Text(
-                        text = "${accounts.size} Connected",
+                        text = "${accounts.size} Accounts",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isPro) Color(0xFF2E7D32) else Color(0xFF8E0000),
                         fontWeight = FontWeight.Bold,

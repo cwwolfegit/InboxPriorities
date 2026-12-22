@@ -61,6 +61,12 @@ fun AddEditRuleDialog(
                     value = matchPattern,
                     onValueChange = { matchPattern = it },
                     label = { Text("Match Pattern") },
+                    supportingText = {
+                        Text(
+                            text = "Any text allowed — matches if sender or subject contains this (case-insensitive)",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

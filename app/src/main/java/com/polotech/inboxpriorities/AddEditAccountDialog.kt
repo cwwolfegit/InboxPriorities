@@ -10,6 +10,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
+private val outlookDomains = listOf(
+    "@outlook.com",
+    "@hotmail.com",
+    "@live.com",
+    "@msn.com"
+)
+
+private val gmailDomains = listOf(
+    "@gmail.com",
+    "@googlemail.com"
+)
+
+private fun inferProviderFromEmail(email: String): AccountProvider? {
+    val normalized = email.trim().lowercase()
+    return when {
+        outlookDomains.any { normalized.endsWith(it) } -> AccountProvider.OUTLOOK
+        gmailDomains.any { normalized.endsWith(it) } -> AccountProvider.GMAIL
+        else -> null
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddEditAccountDialog(
@@ -22,6 +43,7 @@ fun AddEditAccountDialog(
     var email by remember { mutableStateOf(accountToEdit?.emailAddress ?: "") }
     var nickname by remember { mutableStateOf(accountToEdit?.nickname ?: "") }
     var selectedProvider by remember { mutableStateOf(accountToEdit?.provider ?: AccountProvider.GMAIL) }
+    var userOverrodeProvider by remember { mutableStateOf(accountToEdit != null) }
     var expanded by remember { mutableStateOf(false) }
 
     val trimmedEmail = email.trim()
@@ -68,7 +90,14 @@ fun AddEditAccountDialog(
                 // Email Field
                 OutlinedTextField(
                     value = email,
-                    onValueChange = { email = it },
+                    onValueChange = { newEmail ->
+                        email = newEmail
+                        if (!userOverrodeProvider) {
+                            inferProviderFromEmail(newEmail)?.let { inferred ->
+                                selectedProvider = inferred
+                            }
+                        }
+                    },
                     label = { Text("Email Address") },
                     singleLine = true,
                     isError = hasError,
@@ -113,6 +142,7 @@ fun AddEditAccountDialog(
                                 },
                                 onClick = {
                                     selectedProvider = provider
+                                    userOverrodeProvider = true
                                     expanded = false
                                 }
                             )
