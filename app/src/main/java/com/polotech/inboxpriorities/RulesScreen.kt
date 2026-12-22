@@ -209,24 +209,12 @@ fun RulesScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val (badgeContainer, badgeContent) = if (isPro) {
-                                colorScheme.primaryContainer to colorScheme.onPrimaryContainer
-                            } else {
-                                colorScheme.errorContainer to colorScheme.onErrorContainer
-                            }
-
-                            Surface(
-                                color = badgeContainer,
-                                contentColor = badgeContent,
-                                shape = MaterialTheme.shapes.extraLarge
-                            ) {
-                                Text(
-                                    text = "$activeRulesCount / $totalRulesCount Active Rules",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
+                            QuotaStatusPill(
+                                label = "$activeRulesCount / $totalRulesCount Active Rules",
+                                currentCount = totalRulesCount,
+                                freeLimit = freeRuleLimit,
+                                isPro = isPro
+                            )
 
                             Button(
                                 onClick = {

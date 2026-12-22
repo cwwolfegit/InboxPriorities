@@ -16,7 +16,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -247,19 +246,12 @@ fun AccountsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    color = if (isPro) Color(0xFFE8F5E9) else MaterialTheme.colorScheme.errorContainer,
-                    shape = MaterialTheme.shapes.extraLarge
-                ) {
-                    Text(
-                        text = "${accounts.size} Accounts",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isPro) Color(0xFF2E7D32) else Color(0xFF8E0000),
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-
+                QuotaStatusPill(
+                    label = "${accounts.size} Accounts",
+                    currentCount = accounts.size,
+                    freeLimit = maxAccounts,
+                    isPro = isPro
+                )
                 Button(
                     onClick = { showAddDialog = true },
                     enabled = !isLimitReached
