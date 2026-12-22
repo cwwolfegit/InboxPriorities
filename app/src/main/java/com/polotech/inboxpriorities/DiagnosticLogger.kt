@@ -31,6 +31,7 @@ object DiagnosticLogger {
 
     // Add known R8-minified names -> readable class names here as you spot them in logs.
     private val minifiedNameMap: Map<String, String> = mapOf(
+        "lg" to "AuthExpiredException"
         // "mg" to "AuthExpiredException"
     )
 

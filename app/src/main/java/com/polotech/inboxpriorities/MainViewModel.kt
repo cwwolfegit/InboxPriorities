@@ -854,6 +854,12 @@ class MainViewModel(
                                         }
                                     }
                                 }
+                                DiagnosticLogger.record(
+                                    account = account.emailAddress,
+                                    operation = "loadAllDefinedAccounts",
+                                    errorType = "INFO",
+                                    message = "Priority counts evaluated: totalPriorityCount=$totalPriorityCount, todayPriorityCount=$todayPriorityCount (isPro=${isPro.value}, contactPriority=${contactPriority.value})"
+                                )
 
                                 val formattedCount = if (unreadResult.second) "${unreadResult.first}+" else "${unreadResult.first}"
                                 val sortedEmails = if (accountPriorityEmails.isNotEmpty()) {
