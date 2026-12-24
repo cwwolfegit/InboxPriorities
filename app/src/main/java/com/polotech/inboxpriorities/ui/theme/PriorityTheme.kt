@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.polotech.inboxpriorities.PriorityLevel
 
@@ -41,13 +42,13 @@ object PriorityTheme {
     ): PriorityBadgeColors? = when (priority.uppercase()) {
         "LOW" -> if (darkTheme) {
             PriorityBadgeColors(
-                container = Color(0xFF332B18),
-                content = Color(0xFFE6D5A3)
+                container = Color(0xFF332B18), // Rules dark pill
+                content = Color.White
             )
         } else {
             PriorityBadgeColors(
-                container = Color(0xFFF5EFE0),
-                content = Color(0xFF5C4B1F)
+                container = Color(0xFFF5EFE0), // Rules light pill
+                content = Color.Black
             )
         }
 
@@ -75,7 +76,7 @@ object PriorityTheme {
             )
         }
 
-        else -> null // NONE / Off: render no badge
+        else -> null // NONE / Off: render no badge unless showNone = true
     }
 
     @Composable
@@ -97,9 +98,17 @@ object PriorityTheme {
 @Composable
 fun PriorityBadge(
     priority: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showNone: Boolean = false
 ) {
-    val colors = PriorityTheme.badgeColors(priority) ?: return
+    val isNone = priority.equals("NONE", ignoreCase = true)
+    if (isNone && !showNone) return
+
+    val colors = if (isNone) {
+        PriorityTheme.neutralColors()
+    } else {
+        PriorityTheme.badgeColors(priority) ?: return
+    }
 
     Surface(
         modifier = modifier,
@@ -110,6 +119,7 @@ fun PriorityBadge(
             text = priority.uppercase(),
             color = colors.content,
             style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
@@ -118,11 +128,13 @@ fun PriorityBadge(
 @Composable
 fun PriorityBadge(
     priorityLevel: PriorityLevel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showNone: Boolean = false
 ) {
-    if (priorityLevel == PriorityLevel.NONE) return
+    if (priorityLevel == PriorityLevel.NONE && !showNone) return
     PriorityBadge(
         priority = priorityLevel.name,
-        modifier = modifier
+        modifier = modifier,
+        showNone = showNone
     )
 }

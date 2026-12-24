@@ -421,7 +421,10 @@ fun RuleItemCard(
                 color = colorScheme.onSurface
             )
 
-            PriorityBadge(priorityLevel = rule.priorityLevel)
+            PriorityBadge(
+                priorityLevel = rule.priorityLevel,
+                showNone = true
+            )
 
             Spacer(modifier = Modifier.height(2.dp))
 
