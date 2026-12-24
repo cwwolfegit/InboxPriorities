@@ -17,6 +17,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.polotech.inboxpriorities.ui.theme.PriorityBadge
+import com.polotech.inboxpriorities.ui.theme.PriorityTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,13 +53,7 @@ fun RulesScreen(
     val isLimitReached = !isPro && totalRulesCount >= freeRuleLimit
 
     val priorities = listOf("NONE", "LOW", "MEDIUM", "HIGH")
-
-    val (priorityContainerColor, priorityColor) = when (currentContactPriority.uppercase()) {
-        "HIGH" -> colorScheme.errorContainer to colorScheme.onErrorContainer
-        "MEDIUM" -> colorScheme.tertiaryContainer to colorScheme.onTertiaryContainer
-        "LOW" -> colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
-        else -> colorScheme.surfaceVariant to colorScheme.onSurfaceVariant
-    }
+    val contactPriorityColors = PriorityTheme.containerOrNeutral(currentContactPriority)
 
     val filteredRules = remember(rules, searchQuery) {
         if (searchQuery.isBlank()) {
@@ -165,8 +161,8 @@ fun RulesScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = priorityContainerColor,
-                                        contentColor = priorityColor
+                                        containerColor = contactPriorityColors.container,
+                                        contentColor = contactPriorityColors.content
                                     ),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
@@ -394,13 +390,6 @@ fun RuleItemCard(
         RuleType.SUBJECT_CONTAINS -> "Subject contains"
     }
 
-    val (priorityContainerColor, priorityColor) = when (rule.priorityLevel) {
-        PriorityLevel.HIGH -> colorScheme.errorContainer to colorScheme.onErrorContainer
-        PriorityLevel.MEDIUM -> colorScheme.tertiaryContainer to colorScheme.onTertiaryContainer
-        PriorityLevel.LOW -> colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
-        PriorityLevel.NONE -> colorScheme.surfaceVariant to colorScheme.onSurfaceVariant
-    }
-
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -432,18 +421,7 @@ fun RuleItemCard(
                 color = colorScheme.onSurface
             )
 
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = priorityContainerColor,
-                contentColor = priorityColor
-            ) {
-                Text(
-                    text = rule.priorityLevel.name,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
+            PriorityBadge(priorityLevel = rule.priorityLevel)
 
             Spacer(modifier = Modifier.height(2.dp))
 
