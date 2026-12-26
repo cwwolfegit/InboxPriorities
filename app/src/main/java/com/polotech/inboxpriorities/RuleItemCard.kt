@@ -10,6 +10,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.polotech.inboxpriorities.ui.theme.PriorityBadge
 
 @Composable
 fun RuleItemCard(
@@ -62,7 +63,10 @@ fun RuleItemCard(
 
                 Spacer(modifier = Modifier.height(2.dp))
 
-                PriorityBadge(priorityLevel = rule.priorityLevel)
+                PriorityBadge(
+                    priorityLevel = rule.priorityLevel,
+                    showNone = true
+                )
             }
 
             Spacer(modifier = Modifier.width(8.dp))
@@ -86,30 +90,6 @@ fun RuleItemCard(
                 )
             }
         }
-    }
-}
-
-@Composable
-fun PriorityBadge(priorityLevel: PriorityLevel) {
-    val scheme = MaterialTheme.colorScheme
-    val (backgroundColor, contentColor) = when (priorityLevel) {
-        PriorityLevel.HIGH -> scheme.errorContainer to scheme.onErrorContainer
-        PriorityLevel.MEDIUM -> scheme.tertiaryContainer to scheme.onTertiaryContainer
-        PriorityLevel.LOW -> scheme.secondaryContainer to scheme.onSecondaryContainer
-        PriorityLevel.NONE -> scheme.surfaceVariant to scheme.onSurfaceVariant
-    }
-
-    Surface(
-        color = backgroundColor,
-        contentColor = contentColor,
-        shape = RoundedCornerShape(8.dp)
-    ) {
-        Text(
-            text = priorityLevel.name,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-        )
     }
 }
 

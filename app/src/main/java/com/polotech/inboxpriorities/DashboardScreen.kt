@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.polotech.inboxpriorities.utils.openEmailInbox
+import com.polotech.inboxpriorities.ui.theme.PriorityBadge
 
 enum class EmailFilterTab { TODAY, TOTAL }
 

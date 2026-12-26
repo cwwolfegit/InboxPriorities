@@ -39,44 +39,33 @@ object PriorityTheme {
     fun badgeColors(
         priority: String,
         darkTheme: Boolean = isSystemInDarkTheme()
-    ): PriorityBadgeColors? = when (priority.uppercase()) {
-        "LOW" -> if (darkTheme) {
-            PriorityBadgeColors(
-                container = Color(0xFF332B18), // Rules dark pill
-                content = Color.White
-            )
-        } else {
-            PriorityBadgeColors(
-                container = Color(0xFFF5EFE0), // Rules light pill
-                content = Color.Black
-            )
-        }
+    ): PriorityBadgeColors? {
+        val scheme = MaterialTheme.colorScheme
+        return when (priority.uppercase()) {
+            "LOW" -> if (darkTheme) {
+                PriorityBadgeColors(
+                    container = Color(0xFF332B18), // Rules dark pill
+                    content = Color.White
+                )
+            } else {
+                PriorityBadgeColors(
+                    container = Color(0xFFF5EFE0), // Rules light pill
+                    content = Color.Black
+                )
+            }
 
-        "MEDIUM" -> if (darkTheme) {
-            PriorityBadgeColors(
-                container = Color(0xFF4A250C),
-                content = Color(0xFFFBC293)
+            "MEDIUM" -> PriorityBadgeColors(
+                container = scheme.tertiaryContainer,
+                content = scheme.onTertiaryContainer
             )
-        } else {
-            PriorityBadgeColors(
-                container = Color(0xFFFCE7D2),
-                content = Color(0xFF7A3A0E)
-            )
-        }
 
-        "HIGH" -> if (darkTheme) {
-            PriorityBadgeColors(
-                container = Color(0xFF54191B),
-                content = Color(0xFFFCA5A5)
+            "HIGH" -> PriorityBadgeColors(
+                container = scheme.errorContainer,
+                content = scheme.onErrorContainer
             )
-        } else {
-            PriorityBadgeColors(
-                container = Color(0xFFFADBD8),
-                content = Color(0xFF7F1D1D)
-            )
-        }
 
-        else -> null // NONE / Off: render no badge unless showNone = true
+            else -> null // NONE / Off: render no badge unless showNone = true
+        }
     }
 
     @Composable
@@ -112,7 +101,7 @@ fun PriorityBadge(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(50),
+        shape = RoundedCornerShape(8.dp),
         color = colors.container
     ) {
         Text(
