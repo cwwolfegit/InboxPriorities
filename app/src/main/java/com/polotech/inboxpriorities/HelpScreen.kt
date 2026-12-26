@@ -37,134 +37,80 @@ data class FaqItem(val question: String, val answer: String)
 val faqList = listOf(
     FaqItem(
         question = "Q: How does Inbox Priorities handle my credentials and email data securely?",
-        answer = "A: Inbox Priorities uses secure OAuth authentication protocols directly through your email providers, ensuring your credentials are never stored locally."
-    ),
-    FaqItem(
-        question = "Q: Does Inbox Priorities collect any personal data?",
-        answer = "A: No, Inbox Priorities processes your unread messages locally, and via secure provider APIs, without collecting, storing, or selling your personal data or email contents on external servers."
+        answer = "A: Inbox Priorities uses OAuth authentication directly with supported providers—never storing your account passwords—while managing OAuth access/refresh tokens on-device for syncing. Email headers and snippets are evaluated for your dashboard without storing or selling your email contents on external servers."
     ),
     FaqItem(
         question = "Q: What permissions does Inbox Priorities require to access my email?",
-        answer = "A: Inbox Priorities requests only the read-only or scoped permissions necessary via OAuth to retrieve unread message headers and snippets for your priority dashboard, without allowing Inbox Priorities to delete or alter your emails."
+        answer = "A: Inbox Priorities requests only the scoped/read-only OAuth permissions needed to retrieve unread message headers, snippets, and counts for your dashboard. It cannot delete, send, or alter your emails."
     ),
     FaqItem(
-        question = "Q: Does Inbox Priorities store my account passwords?",
-        answer = "A: No. Inbox Priorities maintains a lightweight architecture by utilizing your device's native mail clients and system intents directly, meaning your credentials stay securely inside your chosen email apps."
+        question = "Q: Are my custom rules, sorting preferences, and app settings stored securely?",
+        answer = "A: Yes. Your custom priority rules, filters, account card order, and dashboard preferences are saved locally on your device and persisted across restarts."
     ),
     FaqItem(
-        question = "Q: Are my custom rules and app preferences stored securely?",
-        answer = "A: Yes, all local custom rules, filters, and dashboard preferences are saved securely in your device's local storage."
+        question = "Q: Is there a limit to the number of unread emails that Inbox Priorities checks?",
+        answer = "A: Yes. For Gmail Primary unread counts, Inbox Priorities checks up to 200 threads (showing a '+' indicator if more pages exist) and fetches up to 50 recent messages per sync to evaluate priority rules."
     ),
     FaqItem(
-        question = "Q: Is there a limit to the number of unread emails that Inbox Priorities will check?",
-        answer = "A: Yes, Inbox Priorities checks up to 201 unread emails in total and then processes the first 50 unread messages specifically for priority counts and categorization."
-    ),
-    FaqItem(
-        question = "Q: How many email accounts can I add?",
-        answer = "A: In the free tier, one email account is supported. This limit is removed if you upgrade to the pro tier."
-    ),
-    FaqItem(
-        question = "Q: How many priority rules can I add?",
-        answer = "A: In the free tier, you can add one priority rule, with unlimited rules available in the pro tier."
-    ),
-    FaqItem(
-        question = "Q: How do I add or remove an email account?",
-        answer = "A: Select \"Accounts\" from the menu. In the free tier, if you have not reached the one-account limit, click \"Add Account\" and enter the required details. Use the edit or delete icons to modify or remove an existing account."
-    ),
-    FaqItem(
-        question = "Q: How do I add or remove a priority rule?",
-        answer = "A: Select \"Rules\" from the menu. In the free tier, if you have not reached the one-rule limit, click \"Add Rule\" and enter the required details. Use the edit, delete, or \"active\" switch to modify, remove, or toggle the rule between active and inactive states."
+        question = "Q: How many email accounts and priority rules can I add?",
+        answer = "A: The Free tier supports one email account and one priority rule. Upgrading to the Pro tier removes both limits. Manage accounts under \"Accounts\" and rules under \"Rules\" (where you can edit, delete, or toggle rules active/inactive)."
     ),
     FaqItem(
         question = "Q: How do priority rules work?",
-        answer = "A: The match pattern is evaluated alongside the rule type setting (Sender or Subject). For Sender rules, a match occurs when the sender's email contains the match pattern. For Subject rules, a match occurs when the email subject contains the match pattern. When a match is found, the priority level is assigned and counted; otherwise, the email is not designated as a priority message."
+        answer = "A: Rules match against the sender address or subject line using your match pattern. Matching emails are assigned and counted at their priority level; non-matching emails are not counted as priority items."
     ),
     FaqItem(
         question = "Q: What happens if my email sign-in or session expires?",
-        answer = "A: If your provider session or OAuth token expires, Inbox Priorities will prompt you to re-authenticate securely through your account settings to resume fetching unread messages."
+        answer = "A: Inbox Priorities attempts silent token refresh in the background where supported, and prompts you to re-authenticate in account settings if a session expires or is revoked."
     ),
     FaqItem(
-        question = "Q: How do I view my categorized priority emails on the dashboard?",
-        answer = "A: Tap or expand any summary section on your dashboard to view the full list of identified priority emails, along with their headers and snippets.  Tap the envelope to open your native email application."
-    ),
-    FaqItem(
-        question = "Q: What happens when I tap the envelope in the expanded account card on the dashboard?",
-        answer = "A: Tapping the envelope from the account card directly launches your native email application (such as Microsoft Outlook for Outlook accounts or Gmail for Google accounts) straight to your inbox, allowing you to easily view, read, and respond to your messages."
-    ),
-    FaqItem(
-        question = "Q: Why doesn't clicking the envelope always open the exact/correct inbox directly?",
-        answer = "A: Inbox Priorities successfully launches the correct email provider application, but Android requires you to select or switch to your specific account inbox within your native email application."
-    ),
-    FaqItem(
-        question = "Q: Why can I still open my inbox using the envelope icon if my account shows a sign-in error?",
-        answer = "A: The envelope icon acts as a direct shortcut to your your native email application. Even if your in-app sync token has expired and requires re-authentication, you can still use the envelope to jump straight into your email client's inbox."
+        question = "Q: How do I view priority emails and open my inbox from the dashboard?",
+        answer = "A: Expand an account card on the dashboard to review matched priority items, or tap the envelope icon to launch your native mail app (such as Gmail or Outlook). Even if an in-app sync token has expired, the envelope still acts as a shortcut to your mail client; Android may still require switching to the specific account inside that app."
     ),
     FaqItem(
         question = "Q: Can I reply to emails directly inside Inbox Priorities?",
-        answer = "A: No. Inbox Priorities is designed as a lightweight, non-invasive dashboard. When you tap an email, it seamlessly hands off control to your native email app so you can manage your messages securely within your trusted email client."
+        answer = "A: No. Inbox Priorities is a read-focused dashboard and hands off reading, replying, and inbox management to your native email app."
     ),
     FaqItem(
-        question = "Q: What email providers are supported?",
-        answer = "A: Gmail and Outlook."
+        question = "Q: What email providers are supported, and can I use both?",
+        answer = "A: Gmail and Outlook are supported. You can use both accounts in Inbox Priorities, and either configure a Unified Inbox in your preferred mail app or clear default app associations under Android Settings > Apps > [App Name] > Open by default to choose which client opens."
     ),
     FaqItem(
-        question = "Q: Can I use both Gmail and Outlook with Inbox Priorities?",
-        answer = "A: Yes. You can either configure your preferred mail app to act as a Unified Inbox (adding both your Google and Microsoft accounts into a single app like Gmail or Outlook), or clear your device's default app settings under Android Settings > Apps > [App Name] > Open by default to choose your client dynamically each time."
+        question = "Q: What are the minimum system requirements?",
+        answer = "A: Android 8.0 (API level 26) or higher, a physical smartphone with at least 2 GB of RAM, and an active internet connection."
     ),
     FaqItem(
-        question = "Q: What are the minimum system requirements to run Inbox Priorities?",
-        answer = "A: Inbox Priorities requires Android 8.0 (API level 26) or higher, a standard physical smartphone, a minimum of 2GB of RAM, and an active internet connection (either Wi-Fi or cellular data) to communicate securely with the email APIs."
+        question = "Q: Why don't my Inbox Priorities unread Gmail counts match my main web inbox count?",
+        answer = "A: Inbox Priorities focuses on your Primary inbox tab (category:primary) to filter out promotional, social, and update clutter, whereas web Gmail can reflect unread mail across tabs. Note that Gmail's count can also be an approximate estimate, so you may occasionally see a small count mismatch even when a search returns no Primary messages. To check what Inbox Priorities targets, search Gmail with: label:unread category:primary"
     ),
     FaqItem(
-        question = "Q: Why don't my Inbox Priorities unread gmail message counts match my main web inbox count?",
-        answer = "A: Inbox Priorities focuses strictly on your Primary inbox tab (category:primary) to filter out promotional and social clutter. Your main web inbox displays an aggregate count across all tabs, which usually results in a higher total count. To query your emails like Inbox Priorities, search your emails using this filter: label:unread category:primary"
+        question = "Q: What does Inbox Priorities' unread count actually measure?",
+        answer = "A: For Gmail, it summarizes the provider's Primary-tab unread estimate alongside the priority items found in the fetched message batch, so minor differences from web counts or instant read/unread changes can occur."
     ),
     FaqItem(
-        question = "Q: What does Inbox Priorities's unread count actually measure?",
-        answer = "A: It tracks unread threads and messages located specifically in your Primary inbox so you can focus on direct conversations and important emails without the noise."
+        question = "Q: Can I use my phone contacts to prioritize emails?",
+        answer = "A: Yes. On the Pro tier, you can configure the Contacts rule to prioritize emails matching addresses in your Android Contacts list, and specific email rules can override that priority."
     ),
     FaqItem(
-        question = "Q: Can I use my Gmail and Outlook contacts to prioritize emails?",
-        answer = "A: Yes, the pro tier allows you to use your phone contacts.  Set the \"Contacts rule\" to the desired priority. Any email address found in your contacts list will be prioritized. You can override the \"Contacts\" priority by setting up specific priority rules for specific email addresses."
+        question = "Q: Do I need to sync Gmail and Outlook contacts to my phone?",
+        answer = "A: Yes, because contact matching reads your device's central address book. Google Contacts usually sync automatically with your Android sign-in; for Outlook, enable contact syncing in the Outlook app or add the account under Android Settings > Passwords & accounts with Contacts sync enabled."
     ),
     FaqItem(
-        question = "Q: How does Inbox Priorities recognize my contacts?",
-        answer = "A: Inbox Priorities evaluates rules against your Android device's central address book (Contacts)."
+        question = "Q: Why did \"Grant Permission\" open App info instead of a popup?",
+        answer = "A: Android suppresses repeated permission prompts after prior denials or blocks. In App info, tap Permissions > Contacts > Allow, then return to Inbox Priorities to refresh."
     ),
     FaqItem(
-        question = "Q: Do I need to sync my Gmail and Outlook contacts to my phone?",
-        answer = "A: Yes. Because Inbox Priorities reads from your device's native address book, your contacts need to be synced down to your phone's storage:\n\n" +
-                "• Google Contacts: Usually syncs automatically with your Android device login.\n\n" +
-                "• Outlook Contacts: If you use the Microsoft Outlook app, you can ensure your contacts are visible to the device by opening Outlook, going to your account settings, and turning Sync Contacts ON. Alternatively, you can add your Outlook account directly under your Android device's Settings > Passwords & accounts and ensure contact synchronization is enabled."
+        question = "Q: How do I reorder accounts on the dashboard?",
+        answer = "A: Use the up and down arrow buttons on each account card header (drag-and-drop is not used). Your order is saved automatically."
     ),
     FaqItem(
-        question = "Q: Why did \"Grant Permission\" open my phone's App info screen instead of a popup?",
-        answer = "A: For your privacy, Android stops showing the in-app permission popup if Contacts access was previously denied or turned off in your device settings. To enable it, tap Permissions > Contacts > Allow on that screen, then press Back to return to Inbox Priorities—your dashboard will refresh automatically."
+        question = "Q: What happens to my accounts, rules, and settings if I get a new phone?",
+        answer = "A: If Android Auto Backup covers your app data and you sign in with the same Google Account, your saved accounts, rules, and preferences may restore—though you should expect to verify or re-authenticate your email sign-ins on a new device."
     ),
     FaqItem(
-        question = "Q: How do I change the order of my accounts on the dashboard?",
-        answer = "A: You can easily reorder your accounts using the arrow controls located on the right side of each account card header. Simply tap the up arrow to move an account higher in the list, or the down arrow to move it lower."
+        question = "Q: When should I turn on \"Log counted emails\" in Diagnostics?",
+        answer = "A: Only while reproducing a count or sync discrepancy. Enable it, refresh the dashboard, export the diagnostic report, and toggle it back off afterward so diagnostic buffers stay clear."
     ),
-    FaqItem(
-        question = "Q: Can I reorder accounts using drag-and-drop?",
-        answer = "A: No, drag-and-drop is not used for reordering. Account arrangement is handled exclusively through the manual up and down arrow buttons for precise and reliable control."
-    ),
-    FaqItem(
-        question = "Q: Why does Outlook require a 'Tap to Sign-in' step while Gmail authenticates new accounts when added?",
-        answer = "A: Gmail utilizes Android Credential Manager for native background login, whereas Outlook uses a secure browser redirect flow that requires an explicit authorization step to exchange tokens."
-    ),
-    FaqItem(
-        question = "Q: What should I do if an account shows 'Sign-in Expired'?",
-        answer = "A: OAuth tokens can occasionally expire or be revoked. Simply tap the account card or re-authenticate to refresh your token and automatically resume email syncing."
-    ),
-    FaqItem(
-        question = "What happens to my priority rules and settings if I get a new phone?",
-        answer = "A: As long as Android Backup is enabled on your device, your monitored email addresses, custom priority rules, and preferences are automatically restored when you install Inbox Priorities on your new phone using the same Google Account."
-    ),
-    FaqItem(
-        question = "Q: Are my custom account sorting preferences saved?",
-        answer = "A: Yes! Any changes you make to the order of your account cards are automatically saved and persisted, so your preferred layout remains intact every time you reopen the app."
-    )
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
