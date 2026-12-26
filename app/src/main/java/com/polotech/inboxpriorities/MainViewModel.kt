@@ -832,8 +832,8 @@ class MainViewModel(
                                 var todayPriorityCount = 0
                                 val accountPriorityEmails = mutableListOf<Email>()
 
-                                val logCountedEmails = DiagnosticLogger.isCountedEmailLoggingEnabled(context)
                                 Log.d("isPro_MainViewModel", "Evaluating with isPro.value: ${isPro.value}")
+                                val logCountedEmails = DiagnosticLogger.isCountedEmailLoggingEnabled(context)
                                 for (email in recentEmails) {
                                     val (level, matchedRule) = PriorityEvaluator.evaluatePriority(
                                         sender = email.sender,
@@ -845,9 +845,22 @@ class MainViewModel(
                                             isContact(account.emailAddress, cleanedEmail)
                                         }
                                     )
+                                    val isToday = email.timestamp >= startOfTodayMillis
+
+                                    if (logCountedEmails) {
+                                        DiagnosticLogger.logUnreadSample(
+                                            context = context,
+                                            account = account.emailAddress,
+                                            sender = email.sender,
+                                            subject = email.subject,
+                                            timestampMillis = email.timestamp,
+                                            isToday = isToday,
+                                            priorityLevel = level,
+                                            matchedRule = matchedRule
+                                        )
+                                    }
 
                                     if (level != PriorityLevel.NONE) {
-                                        val isToday = email.timestamp >= startOfTodayMillis
                                         totalPriorityCount++
                                         accountPriorityEmails.add(email.copy(priorityLevel = level))
 

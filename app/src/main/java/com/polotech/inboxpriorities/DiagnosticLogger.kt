@@ -39,15 +39,28 @@ data class CountedEmailLogEntry(
     val matchedRule: String?
 )
 
+data class UnreadSampleLogEntry(
+    val recordedAt: String,
+    val account: String,
+    val sender: String,
+    val subject: String,
+    val emailTimestamp: String,
+    val isToday: Boolean,
+    val priorityLevel: String,
+    val matchedRule: String?
+)
+
 object DiagnosticLogger {
     private const val MAX_EVENTS = 30
     private const val MAX_COUNTED_EMAILS = 100
+    private const val MAX_UNREAD_SAMPLES = 100
     private const val LOG_TAG = "InboxPrioritiesDiag"
     private const val PREFS_NAME = "AuthPrefs"
     private const val PREF_LOG_COUNTED_EMAILS = "log_counted_emails_enabled"
 
     private val events = ArrayDeque<DiagnosticEvent>()
     private val countedEmails = ArrayDeque<CountedEmailLogEntry>()
+    private val unreadSamples = ArrayDeque<UnreadSampleLogEntry>()
     private val timeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
     private val _countedEmailLoggingEnabled = MutableStateFlow(false)
@@ -80,6 +93,7 @@ object DiagnosticLogger {
         _countedEmailLoggingEnabled.value = enabled
         if (!enabled) {
             countedEmails.clear()
+            unreadSamples.clear()
         }
         record(
             account = "diagnostics",
@@ -103,14 +117,7 @@ object DiagnosticLogger {
         if (!isCountedEmailLoggingEnabled(context)) return
 
         val nowStr = LocalDateTime.now().format(timeFormatter)
-        val emailTimeStr = if (timestampMillis > 0L) {
-            Instant.ofEpochMilli(timestampMillis)
-                .atZone(ZoneId.systemDefault())
-                .toLocalDateTime()
-                .format(timeFormatter)
-        } else {
-            "unknown"
-        }
+        val emailTimeStr = formatEmailTimestamp(timestampMillis)
 
         if (countedEmails.size >= MAX_COUNTED_EMAILS) {
             countedEmails.removeFirst()
@@ -132,6 +139,55 @@ object DiagnosticLogger {
                 matchedRule = cleanRule
             )
         )
+    }
+
+    @Synchronized
+    fun logUnreadSample(
+        context: Context,
+        account: String,
+        sender: String,
+        subject: String,
+        timestampMillis: Long,
+        isToday: Boolean,
+        priorityLevel: PriorityLevel,
+        matchedRule: String? = null
+    ) {
+        if (!isCountedEmailLoggingEnabled(context)) return
+
+        val nowStr = LocalDateTime.now().format(timeFormatter)
+        val emailTimeStr = formatEmailTimestamp(timestampMillis)
+
+        if (unreadSamples.size >= MAX_UNREAD_SAMPLES) {
+            unreadSamples.removeFirst()
+        }
+
+        val cleanSender = sender.replace(Regex("[\\r\\n]+"), " ").take(120)
+        val cleanSubject = subject.replace(Regex("[\\r\\n]+"), " ").take(160)
+        val cleanRule = matchedRule?.replace(Regex("[\\r\\n]+"), " ")?.take(80)
+
+        unreadSamples.addLast(
+            UnreadSampleLogEntry(
+                recordedAt = nowStr,
+                account = account,
+                sender = cleanSender,
+                subject = cleanSubject,
+                emailTimestamp = emailTimeStr,
+                isToday = isToday,
+                priorityLevel = priorityLevel.name,
+                matchedRule = cleanRule
+            )
+        )
+    }
+
+    private fun formatEmailTimestamp(timestampMillis: Long): String {
+        return if (timestampMillis > 0L) {
+            Instant.ofEpochMilli(timestampMillis)
+                .atZone(ZoneId.systemDefault())
+                .toLocalDateTime()
+                .format(timeFormatter)
+        } else {
+            "unknown"
+        }
     }
 
     fun logUpgradeToProClicked(screen: String) {
@@ -218,8 +274,6 @@ object DiagnosticLogger {
         )
     }
 
-    // Maps runtime exception types to readable names so R8-minified class names
-    // (such as "mg") are still identifiable in diagnostic reports.
     fun formatErrorType(throwable: Throwable): String {
         return when (throwable) {
             is CancellationException -> "CancellationException"
@@ -270,7 +324,6 @@ object DiagnosticLogger {
         }
     }
 
-    // Optional overload so callers with a Throwable can pass it directly
     fun record(
         account: String,
         operation: String,
@@ -291,6 +344,7 @@ object DiagnosticLogger {
     fun clearEvents() {
         events.clear()
         countedEmails.clear()
+        unreadSamples.clear()
     }
 
     fun getAppVersionLabel(context: Context): String {
@@ -344,8 +398,8 @@ object DiagnosticLogger {
         val emailLoggingEnabled = prefs.getBoolean(PREF_LOG_COUNTED_EMAILS, false)
         val sb = StringBuilder()
         sb.appendLine("App Version: $appVersion")
-        sb.appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-        sb.appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+        sb.appendLine("Android: ${Build.VERSION.RELEASE} (API${Build.VERSION.SDK_INT})")
+        sb.appendLine("Device: ${Build.MANUFACTURER}${Build.MODEL}")
         sb.appendLine("Network: ${getNetworkSummary(context)}")
         sb.appendLine("Tier: $tier")
         sb.appendLine("Log Counted Emails: ${if (emailLoggingEnabled) "ON" else "OFF"}")
@@ -364,8 +418,8 @@ object DiagnosticLogger {
             sb.appendLine(buildEnvironmentHeader(context, appVersion))
         } else {
             sb.appendLine("App Version: $appVersion")
-            sb.appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-            sb.appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+            sb.appendLine("Android: ${Build.VERSION.RELEASE} (API${Build.VERSION.SDK_INT})")
+            sb.appendLine("Device: ${Build.MANUFACTURER}${Build.MODEL}")
         }
         if (!activeNoticeSummary.isNullOrBlank()) {
             sb.appendLine("Active Notice: $activeNoticeSummary")
@@ -379,8 +433,15 @@ object DiagnosticLogger {
             countedEmails.forEach { entry ->
                 val rulePart = entry.matchedRule?.let { " rule=$it" } ?: ""
                 sb.appendLine(
-                    "[${entry.emailTimestamp}] ${entry.account} | ${entry.priorityLevel} | today=${entry.isToday}$rulePart | from=${entry.sender} | subj=${entry.subject}"
-                )
+                    "[${entry.emailTimestamp}] ${entry.account} | ${entry.priorityLevel} | today=${entry.isToday}$rulePart | from=${entry.sender} | subj=${entry.subject}"                )
+            }
+        }
+        if (unreadSamples.isNotEmpty()) {
+            sb.appendLine("--- Unread Sample Debug (${unreadSamples.size}) ---")
+            unreadSamples.forEach { entry ->
+                val rulePart = entry.matchedRule?.let { " rule=$it" } ?: ""
+                sb.appendLine(
+                    "[${entry.emailTimestamp}] ${entry.account} | ${entry.priorityLevel} | today=${entry.isToday}$rulePart | from=${entry.sender} | subj=${entry.subject}"                )
             }
         }
         return sb.toString()
