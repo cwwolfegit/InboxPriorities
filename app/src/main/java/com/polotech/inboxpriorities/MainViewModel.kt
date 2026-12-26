@@ -832,9 +832,10 @@ class MainViewModel(
                                 var todayPriorityCount = 0
                                 val accountPriorityEmails = mutableListOf<Email>()
 
+                                val logCountedEmails = DiagnosticLogger.isCountedEmailLoggingEnabled(context)
                                 Log.d("isPro_MainViewModel", "Evaluating with isPro.value: ${isPro.value}")
                                 for (email in recentEmails) {
-                                    val (level, _) = PriorityEvaluator.evaluatePriority(
+                                    val (level, matchedRule) = PriorityEvaluator.evaluatePriority(
                                         sender = email.sender,
                                         subject = email.subject,
                                         rules = applicableRules,
@@ -846,14 +847,29 @@ class MainViewModel(
                                     )
 
                                     if (level != PriorityLevel.NONE) {
+                                        val isToday = email.timestamp >= startOfTodayMillis
                                         totalPriorityCount++
                                         accountPriorityEmails.add(email.copy(priorityLevel = level))
 
-                                        if (email.timestamp >= startOfTodayMillis) {
+                                        if (isToday) {
                                             todayPriorityCount++
+                                        }
+
+                                        if (logCountedEmails) {
+                                            DiagnosticLogger.logCountedEmail(
+                                                context = context,
+                                                account = account.emailAddress,
+                                                sender = email.sender,
+                                                subject = email.subject,
+                                                timestampMillis = email.timestamp,
+                                                isToday = isToday,
+                                                priorityLevel = level,
+                                                matchedRule = matchedRule
+                                            )
                                         }
                                     }
                                 }
+
                                 DiagnosticLogger.record(
                                     account = account.emailAddress,
                                     operation = "loadAllDefinedAccounts",

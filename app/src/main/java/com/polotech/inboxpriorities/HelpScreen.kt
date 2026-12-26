@@ -2,22 +2,25 @@ package com.polotech.inboxpriorities
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.*
@@ -172,6 +175,12 @@ fun HelpScreen(
     var isFaqExpanded by remember { mutableStateOf(false) }
     var faqSearchQuery by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val logCountedEmailsEnabled by DiagnosticLogger.countedEmailLoggingEnabled.collectAsState()
+
+    LaunchedEffect(context) {
+        DiagnosticLogger.initPrefs(context)
+    }
+
     val appVersionLabel = remember(context) {
         try {
             DiagnosticLogger.getAppVersionLabel(context)
@@ -313,42 +322,84 @@ fun HelpScreen(
                             )
                             val intent = Intent(Intent.ACTION_SENDTO, mailtoUri)
                             context.startActivity(Intent.createChooser(intent, "Contact Support"))
-                        } catch (e: Exception) {
+                        } catch (_: Exception) {
                             onContactSupportClick()
                         }
                     }
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Contact Us",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = "Send feedback or report an issue",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Diagnostic logs (device info, app version, and recent sync activity) are automatically included in your email to help resolve issues faster.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp)
+                            ) {
+                                Text(
+                                    text = "Contact Us",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "Send feedback or report an issue",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Diagnostic logs (device info, app version, and recent sync activity) are automatically included in your email to help resolve issues faster.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.Email,
+                                contentDescription = "Email Support"
                             )
                         }
-                        Icon(
-                            imageVector = Icons.Default.Email,
-                            contentDescription = "Email Support"
-                        )
+
+                        HorizontalDivider()
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp)
+                            ) {
+                                Text(
+                                    text = "Log counted emails",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "Only turn this on if directed by support. Captures sender, subject, and rule metadata for emails included in your counts so you can spot items not visible in your inbox.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = logCountedEmailsEnabled,
+                                onCheckedChange = { enabled ->
+                                    DiagnosticLogger.setCountedEmailLoggingEnabled(context, enabled)
+                                    val msg = if (enabled) {
+                                        "Counted email logging enabled. Refresh Dashboard to capture."
+                                    } else {
+                                        "Counted email logging turned off and cleared."
+                                    }
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
                     }
                 }
             }
